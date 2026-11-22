@@ -26,11 +26,11 @@ public class StunClient5389TCPTest
 	private static readonly TimeSpan ShortTimeout = TimeSpan.FromMilliseconds(500);
 
 	[Test]
+	[SkipOnCI]
+	[Retry(2)]
 	[MatrixDataSource]
 	public async Task BindingTestSuccessAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
-		Skip.When(TestEnvironment.IsCI, "Skipped on CI");
-
 		IPAddress ip = await _dnsClient.QueryAsync(TestEnvironment.StunServerHost, cancellationToken);
 		ushort port = useTls ? StunServer.DefaultTlsPort : StunServer.DefaultPort;
 		ITcpProxy? proxy = useTls ? new TlsProxy(TestEnvironment.StunServerHost) : null;

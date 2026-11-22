@@ -48,14 +48,29 @@ public class Stun3489NatTypeDiscoveryTest
 		return new StunResponse(new StunMessage5389 { Attributes = attributes }, remote, local ?? LocalAddress1);
 	}
 
-	[Test]
-	public async Task UdpBlocked()
+	/// <summary>
+	/// Creates a discovery that has sent test I.
+	/// </summary>
+	private static Stun3489NatTypeDiscovery Start()
 	{
 		Stun3489NatTypeDiscovery session = new(ServerAddress);
 		_ = session.CreateQuery();
+		return session;
+	}
 
-		await Assert.That(session.GotResponse(null)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(new ClassicStunResult
+	/// <summary>
+	/// Passes <paramref name="response"/> to <paramref name="session"/>, which must end with the result <paramref name="expected"/>.
+	/// </summary>
+	private static async Task AssertEndsAsync(Stun3489NatTypeDiscovery session, StunResponse? response, ClassicStunResult expected)
+	{
+		await Assert.That(session.GotResponse(response)).IsNull();
+		await Assert.That(session.Result).IsEqualTo(expected);
+	}
+
+	[Test]
+	public async Task UdpBlocked()
+	{
+		await AssertEndsAsync(Start(), null, new ClassicStunResult
 		{
 			NatType = NatType.UdpBlocked
 		});
@@ -67,13 +82,9 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(false, true, DisplayName = "UnsupportedServer_NoMappedAddress")]
 	public async Task UnsupportedServer_MissingAttributes(bool includeMappedAddress, bool includeChangedAddress)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
-
 		IPEndPoint? mapped = includeMappedAddress ? MappedAddress1 : null;
 		StunResponse response = Response(ServerAddress, mapped, includeChangedAddress ? ChangedAddress1 : null);
-		await Assert.That(session.GotResponse(response)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(new ClassicStunResult
+		await AssertEndsAsync(Start(), response, new ClassicStunResult
 		{
 			NatType = NatType.UnsupportedServer,
 			PublicEndPoint = mapped,
@@ -86,12 +97,8 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(false, true, DisplayName = "UnsupportedServer_ChangedAddressSamePort")]
 	public async Task UnsupportedServer_InvalidChangedAddress(bool sameIp, bool samePort)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
-
 		IPEndPoint changed = new(sameIp ? ServerAddress.Address : ChangedAddress1.Address, samePort ? ServerAddress.Port : ChangedAddress1.Port);
-		await Assert.That(session.GotResponse(Response(ServerAddress, MappedAddress1, changed))).IsNull();
-		await Assert.That(session.Result).IsEqualTo(Test1Succeeded with { NatType = NatType.UnsupportedServer });
+		await AssertEndsAsync(Start(), Response(ServerAddress, MappedAddress1, changed), Test1Succeeded with { NatType = NatType.UnsupportedServer });
 	}
 
 	[Test]
@@ -100,15 +107,13 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(false, true, DisplayName = "UnsupportedServer_Test2ResponseFromSamePort")]
 	public async Task UnsupportedServer_Test2InvalidRemote(bool sameIp, bool samePort)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
+		Stun3489NatTypeDiscovery session = Start();
 
 		await Assert.That(session.GotResponse(Test1Response)).IsNotNull();
 
 		// Test II: the server must change both IP and port
 		IPEndPoint remote = new(sameIp ? ServerAddress.Address : ChangedAddress1.Address, samePort ? ServerAddress.Port : ChangedAddress1.Port);
-		await Assert.That(session.GotResponse(Response(remote, MappedAddress1))).IsNull();
-		await Assert.That(session.Result).IsEqualTo(Test1Succeeded with { NatType = NatType.UnsupportedServer });
+		await AssertEndsAsync(session, Response(remote, MappedAddress1), Test1Succeeded with { NatType = NatType.UnsupportedServer });
 	}
 
 	[Test]
@@ -116,15 +121,13 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(false, NatType.SymmetricUdpFirewall, DisplayName = "SymmetricUdpFirewall")]
 	public async Task NoNat(bool receiveResponse, NatType expected)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
+		Stun3489NatTypeDiscovery session = Start();
 
 		// Test I: mapped == local
 		await Assert.That(session.GotResponse(Response(ServerAddress, MappedAddress1, ChangedAddress1, local: MappedAddress1))).IsNotNull();
 
 		StunResponse? r2 = receiveResponse ? Response(ChangedAddress1, MappedAddress1, local: MappedAddress1) : null;
-		await Assert.That(session.GotResponse(r2)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(new ClassicStunResult
+		await AssertEndsAsync(session, r2, new ClassicStunResult
 		{
 			NatType = expected,
 			PublicEndPoint = MappedAddress1,
@@ -135,15 +138,13 @@ public class Stun3489NatTypeDiscoveryTest
 	[Test]
 	public async Task FullCone()
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
+		Stun3489NatTypeDiscovery session = Start();
 
 		// Test I: mapped != local (NAT detected)
 		await Assert.That(session.GotResponse(Test1Response)).IsNotNull();
 
 		// Test II: response received from changed address
-		await Assert.That(session.GotResponse(Response(ChangedAddress1, MappedAddress1))).IsNull();
-		await Assert.That(session.Result).IsEqualTo(Test1Succeeded with { NatType = NatType.FullCone });
+		await AssertEndsAsync(session, Response(ChangedAddress1, MappedAddress1), Test1Succeeded with { NatType = NatType.FullCone });
 	}
 
 	[Test]
@@ -151,8 +152,7 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(false, NatType.Unknown, DisplayName = "Unknown_Test12Fails")]
 	public async Task Test12Completion(bool receiveResponse, NatType expected)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
+		Stun3489NatTypeDiscovery session = Start();
 
 		await Assert.That(session.GotResponse(Test1Response)).IsNotNull();
 
@@ -161,8 +161,7 @@ public class Stun3489NatTypeDiscoveryTest
 
 		// Test I(#2): different mapped address or no response
 		StunResponse? r12 = receiveResponse ? Response(ChangedAddress1, MappedAddress2) : null;
-		await Assert.That(session.GotResponse(r12)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(Test1Succeeded with { NatType = expected, PublicEndPoint = receiveResponse ? MappedAddress2 : MappedAddress1 });
+		await AssertEndsAsync(session, r12, Test1Succeeded with { NatType = expected, PublicEndPoint = receiveResponse ? MappedAddress2 : MappedAddress1 });
 	}
 
 	[Test]
@@ -171,8 +170,7 @@ public class Stun3489NatTypeDiscoveryTest
 	[Arguments(true, false, NatType.PortRestrictedCone, DisplayName = "PortRestrictedCone_Test3WrongRemote")]
 	public async Task Test3Completion(bool receiveResponse, bool changedPort, NatType expected)
 	{
-		Stun3489NatTypeDiscovery session = new(ServerAddress);
-		_ = session.CreateQuery();
+		Stun3489NatTypeDiscovery session = Start();
 
 		await Assert.That(session.GotResponse(Test1Response)).IsNotNull();
 
@@ -184,8 +182,7 @@ public class Stun3489NatTypeDiscoveryTest
 
 		// Test III: response must come from the same IP and a different port
 		StunResponse? r3 = receiveResponse ? Response(changedPort ? ChangedAddress2 : ServerAddress, MappedAddress1) : null;
-		await Assert.That(session.GotResponse(r3)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(Test1Succeeded with { NatType = expected });
+		await AssertEndsAsync(session, r3, Test1Succeeded with { NatType = expected });
 	}
 
 	/// <summary>

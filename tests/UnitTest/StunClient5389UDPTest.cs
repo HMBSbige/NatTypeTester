@@ -22,10 +22,10 @@ public class StunClient5389UDPTest
 	private static readonly TimeSpan ShortReceiveTimeout = TimeSpan.FromMilliseconds(500);
 
 	[Test]
+	[SkipOnCI]
+	[Retry(2)]
 	public async Task BindingTestSuccessAsync(CancellationToken cancellationToken)
 	{
-		Skip.When(TestEnvironment.IsCI, "Skipped on CI");
-
 		IPAddress ip = await _dnsClient.QueryAsync(TestEnvironment.StunServerHost, cancellationToken);
 		await using StunClient5389UDP client = new(new IPEndPoint(ip, StunServer.DefaultPort), Any);
 
