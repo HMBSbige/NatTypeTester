@@ -1,4 +1,3 @@
-using Dns.Net.Clients;
 using STUN;
 using STUN.Client;
 using STUN.Enums;
@@ -8,17 +7,13 @@ namespace UnitTest;
 
 public class StunClient3489Test
 {
-	private readonly DefaultAClient _dnsClient = new();
-
-	private static readonly IPEndPoint Any = new(IPAddress.Any, 0);
-
 	[Test]
 	[SkipOnCI]
 	[Retry(2)]
 	public async Task QueryAsync(CancellationToken cancellationToken)
 	{
-		IPAddress ip = await _dnsClient.QueryAsync(TestEnvironment.StunServerHost, cancellationToken);
-		await using StunClient3489 client = new(new IPEndPoint(ip, StunServer.DefaultPort), Any);
+		(IPEndPoint server, IPEndPoint local) = await TestEnvironment.ResolveStunEndPointsAsync(TestEnvironment.StunServerHost, StunServer.DefaultPort, cancellationToken);
+		await using StunClient3489 client = new(server, local);
 
 		await client.QueryAsync(cancellationToken);
 

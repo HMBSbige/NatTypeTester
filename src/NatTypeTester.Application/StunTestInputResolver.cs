@@ -1,8 +1,13 @@
 namespace NatTypeTester.Application;
 
-internal class StunTestInputResolver(IServiceProvider serviceProvider)
+internal class StunTestInputResolver(IDnsClient dnsClient)
 {
-	private IDnsClient DnsClient => serviceProvider.GetRequiredService<IDnsClient>();
+	private async ValueTask<IPAddress> ResolveAddressAsync(string hostname, AddressFamily family, CancellationToken cancellationToken)
+	{
+		IPAddress[] addresses = await dnsClient.GetHostAddressesAsync(hostname, family, cancellationToken);
+
+		return addresses.Length > 0 ? addresses[0] : throw new SocketException((int)SocketError.NoData);
+	}
 
 	public static StunServer ParseStunServer(string stunServer, ushort defaultPort = StunServer.DefaultPort)
 	{
@@ -38,7 +43,7 @@ internal class StunTestInputResolver(IServiceProvider serviceProvider)
 
 		return new Socks5CreateOption
 		{
-			Address = await DnsClient.QueryAsync(proxyEndpoint.Hostname, cancellationToken),
+			Address = await ResolveAddressAsync(proxyEndpoint.Hostname, AddressFamily.Unspecified, cancellationToken),
 			Port = proxyEndpoint.Port,
 			UsernamePassword = new UsernamePassword
 			{
@@ -56,11 +61,7 @@ internal class StunTestInputResolver(IServiceProvider serviceProvider)
 			throw new ArgumentException(NatTypeTesterLanguage.Current.InvalidLocalEndPoint);
 		}
 
-		IDnsClient dnsClient = localEndPoint is not null
-			? serviceProvider.GetRequiredKeyedService<IDnsClient>(localEndPoint.AddressFamily)
-			: DnsClient;
-
-		IPAddress serverIp = await dnsClient.QueryAsync(server.Hostname, cancellationToken);
+		IPAddress serverIp = await ResolveAddressAsync(server.Hostname, localEndPoint?.AddressFamily ?? AddressFamily.Unspecified, cancellationToken);
 
 		localEndPoint ??= new IPEndPoint(serverIp.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, IPEndPoint.MinPort);
 

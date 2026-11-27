@@ -1,4 +1,3 @@
-using Dns.Net.Clients;
 using Socks5.Enums;
 using Socks5.Models;
 using STUN;
@@ -15,10 +14,6 @@ namespace UnitTest;
 
 public class StunClient5389TCPTest
 {
-	private readonly DefaultAClient _dnsClient = new();
-
-	private static readonly IPEndPoint Any = new(IPAddress.Any, 0);
-
 	private static readonly IPEndPoint Loopback = new(IPAddress.Loopback, 0);
 
 	private static readonly IPEndPoint Unreached = new(IPAddress.Loopback, StunServer.DefaultPort);
@@ -31,10 +26,10 @@ public class StunClient5389TCPTest
 	[MatrixDataSource]
 	public async Task BindingTestSuccessAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
-		IPAddress ip = await _dnsClient.QueryAsync(TestEnvironment.StunServerHost, cancellationToken);
 		ushort port = useTls ? StunServer.DefaultTlsPort : StunServer.DefaultPort;
+		(IPEndPoint server, IPEndPoint local) = await TestEnvironment.ResolveStunEndPointsAsync(TestEnvironment.StunServerHost, port, cancellationToken);
 		ITcpProxy? proxy = useTls ? new TlsProxy(TestEnvironment.StunServerHost) : null;
-		using IStunClient5389 client = new StunClient5389TCP(new IPEndPoint(ip, port), Any, proxy);
+		using IStunClient5389 client = new StunClient5389TCP(server, local, proxy);
 
 		StunResult5389 response = await client.BindingTestAsync(cancellationToken);
 
@@ -155,10 +150,10 @@ public class StunClient5389TCPTest
 					continue;
 				}
 
-				IPAddress ip = await _dnsClient.QueryAsync(hostEndpoint.Hostname, cancellationToken);
 				ushort port = useTls ? StunServer.DefaultTlsPort : hostEndpoint.Port;
+				(IPEndPoint server, IPEndPoint local) = await TestEnvironment.ResolveStunEndPointsAsync(hostEndpoint.Hostname, port, cancellationToken);
 				ITcpProxy? proxy = useTls ? new TlsProxy(hostEndpoint.Hostname) : null;
-				using IStunClient5389 client = new StunClient5389TCP(new IPEndPoint(ip, port), Any, proxy);
+				using IStunClient5389 client = new StunClient5389TCP(server, local, proxy);
 
 				await client.QueryAsync(cancellationToken);
 
