@@ -125,8 +125,7 @@ jobs:
 
       - name: Install Android dependencies
         working-directory: src/${{ env.ProjectName }}.Android
-        # The .NET 11 Android workload defaults to cmdline-tools 21.0, but its installer feed only provides up to 19.0
-        run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory=$HOME/android-sdk -p:JavaSdkDirectory=$HOME/jdk -p:AcceptAndroidSDKLicenses=true -p:AndroidCommandLineToolsVersion=19.0
+        run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory=$HOME/android-sdk -p:JavaSdkDirectory=$HOME/jdk -p:AcceptAndroidSDKLicenses=true
 
       - name: Decode keystore
         run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > $GITHUB_WORKSPACE/release.keystore
@@ -182,8 +181,7 @@ jobs:
 
       - name: Install Android dependencies
         working-directory: src/${{ env.ProjectName }}.Android
-        # The .NET 11 Android workload defaults to cmdline-tools 21.0, but its installer feed only provides up to 19.0
-        run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory=$HOME/android-sdk -p:JavaSdkDirectory=$HOME/jdk -p:AcceptAndroidSDKLicenses=true -p:AndroidCommandLineToolsVersion=19.0
+        run: dotnet build -t:InstallAndroidDependencies -p:AndroidSdkDirectory=$HOME/android-sdk -p:JavaSdkDirectory=$HOME/jdk -p:AcceptAndroidSDKLicenses=true
 
       - name: Decode keystore
         run: echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > $GITHUB_WORKSPACE/release.keystore

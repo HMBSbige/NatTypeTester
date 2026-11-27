@@ -9,7 +9,6 @@
     <PackageTags>stun;nat;rfc3489;rfc5389;rfc5780;rfc8489</PackageTags>
     <PackageId>Stun.Net</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <IsPackable>true</IsPackable>
   </PropertyGroup>
 
   <ItemGroup>
