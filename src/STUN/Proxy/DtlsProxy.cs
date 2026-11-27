@@ -57,7 +57,7 @@ public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertifi
 		}
 		catch
 		{
-			transport.Dispose();
+			await transport.DisposeAsync();
 			throw;
 		}
 

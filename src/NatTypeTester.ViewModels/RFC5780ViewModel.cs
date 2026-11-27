@@ -1,8 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace NatTypeTester.ViewModels;
 
 public partial class RFC5780ViewModel : ViewModelBase
 {
 	private readonly Dictionary<TransportType, ResultSnapshot> _cachedResults = new();
+
+	[SuppressMessage("Usage", "CA2213", Justification = "DiscoveryNatTypeAsync 通过 using 释放令牌源，此字段仅供取消命令访问。")]
 	private CancellationTokenSource? _cts;
 
 	[Reactive]

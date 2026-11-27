@@ -1,4 +1,5 @@
 using Pipelines.Extensions;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
@@ -23,6 +24,7 @@ public class DirectTcpProxy : ITcpProxy
 	/// <summary>
 	/// The underlying TCP client used for the connection.
 	/// </summary>
+	[SuppressMessage("Usage", "CA2213", Justification = "Dispose 通过虚方法 CloseClient 释放此客户端。")]
 	protected TcpClient? TcpClient;
 
 	/// <inheritdoc />

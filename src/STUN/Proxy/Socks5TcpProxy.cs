@@ -1,5 +1,6 @@
 using Socks5.Clients;
 using Socks5.Models;
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Net;
 
@@ -28,6 +29,7 @@ public class Socks5TcpProxy : ITcpProxy
 	/// <summary>
 	/// The underlying SOCKS5 client used for proxied connections.
 	/// </summary>
+	[SuppressMessage("Usage", "CA2213", Justification = "Dispose 通过虚方法 CloseClient 释放此客户端。")]
 	protected Socks5Client? Socks5Client;
 
 	/// <summary>

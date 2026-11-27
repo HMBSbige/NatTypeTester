@@ -15,6 +15,9 @@ env:
   NET_VERSION: 11.0.x
   NET_TFM: net11.0
 
+permissions:
+  contents: read
+
 jobs:
   check_format:
     name: Check format
@@ -22,6 +25,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
@@ -33,6 +38,7 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || !startsWith(github.head_ref, 'renovate/') }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os:
           - windows-latest
@@ -41,15 +47,27 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
       - run: dotnet test --project tests/UnitTest/UnitTest.csproj -c Release
 
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-${{ matrix.os }}
+          path: artifacts/test/**/*-report.html
+
   build:
     name: Build ${{ matrix.project }} (${{ matrix.target.rid }})
     needs: [test, check_format]
     runs-on: ${{ matrix.target.os }}
+    env:
+      ARCHIVE_NAME: ${{ github.event.repository.name }}.${{ matrix.project }}-${{ matrix.target.rid }}
+      PUBLISH_DIR: artifacts/publish/${{ github.event.repository.name }}.${{ matrix.project }}/release_${{ matrix.target.rid }}
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +90,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: tree:0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
@@ -86,11 +105,27 @@ jobs:
         working-directory: src/${{ env.ProjectName }}.${{ matrix.project }}
         run: dotnet publish -r ${{ matrix.target.rid }}
 
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        working-directory: ${{ env.PUBLISH_DIR }}
+        run: 7z a -mx=9 "$env:GITHUB_WORKSPACE/$env:ARCHIVE_NAME.7z" "*"
+
+      # upload-artifact 不保留可执行位，Unix 发布物先打成 tar。
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        env:
+          XZ_OPT: "-9"
+        run: tar -cJf "$ARCHIVE_NAME.tar.xz" -C "$PUBLISH_DIR" .
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: tar --options xz:compression-level=9 -cJf "$ARCHIVE_NAME.tar.xz" -C "$PUBLISH_DIR" .
+
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.ProjectName }}.${{ matrix.project }}-${{ matrix.target.rid }}
-          path: artifacts/publish/${{ env.ProjectName }}.${{ matrix.project }}/release_${{ matrix.target.rid }}/
+          name: ${{ env.ARCHIVE_NAME }}
+          path: ${{ env.ARCHIVE_NAME }}.*
           if-no-files-found: error
 
   build_android:
@@ -110,6 +145,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: tree:0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
@@ -166,6 +202,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: tree:0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
@@ -215,6 +252,7 @@ jobs:
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       id-token: write
       packages: write
     strategy:
@@ -227,6 +265,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: tree:0
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
@@ -250,27 +289,31 @@ jobs:
   release:
     name: Release
     needs: [build, build_android, build_android_universal, nuget]
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
       - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ env.ProjectName }}*
+          merge-multiple: true
 
-      - name: Package
+      - name: Rename release assets
         run: |
           mkdir -p builtfiles
-          for desktop_artifact in "${{ env.ProjectName }}".Desktop-*; do
-            rid="${desktop_artifact#*.Desktop-}"
-            7z a -mx9 "builtfiles/${{ env.ProjectName }}-${{ github.ref_name }}-${rid}.7z" "$desktop_artifact"
-            7z a -mx9 "builtfiles/${{ env.ProjectName }}.Console-${{ github.ref_name }}-${rid}.7z" "${{ env.ProjectName }}.Console-${rid}"
+          for archive in "$ProjectName".Desktop-*; do
+            suffix="${archive#"$ProjectName".Desktop-}"
+            mv "$archive" "builtfiles/$ProjectName-$GITHUB_REF_NAME-$suffix"
+            mv "$ProjectName.Console-$suffix" "builtfiles/$ProjectName.Console-$GITHUB_REF_NAME-$suffix"
           done
           for variant in android-arm64 android-x64 android-universal; do
-            cp "${{ env.ProjectName }}-${variant}/${{ env.ProjectName }}-${variant}.apk" "builtfiles/${{ env.ProjectName }}-${{ github.ref_name }}-${variant}.apk"
+            mv "$ProjectName-$variant.apk" "builtfiles/$ProjectName-$GITHUB_REF_NAME-$variant.apk"
           done
 
       - name: Create a new GitHub release
-        uses: ncipollo/release-action@v1
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           prerelease: ${{ contains(github.ref_name, '-') }}
