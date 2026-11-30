@@ -1,5 +1,3 @@
-global using Dns.Net;
-global using Dns.Net.Abstractions;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using NatTypeTester.Application.Contracts;

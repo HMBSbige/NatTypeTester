@@ -1,10 +1,10 @@
 namespace NatTypeTester.Application;
 
-internal class StunTestInputResolver(IDnsClient dnsClient)
+internal static class StunTestInputResolver
 {
-	private async ValueTask<IPAddress> ResolveAddressAsync(string hostname, AddressFamily family, CancellationToken cancellationToken)
+	private static async ValueTask<IPAddress> ResolveAddressAsync(string hostname, AddressFamily family, CancellationToken cancellationToken)
 	{
-		IPAddress[] addresses = await dnsClient.GetHostAddressesAsync(hostname, family, cancellationToken);
+		IPAddress[] addresses = await Dns.GetHostAddressesAsync(hostname, family, cancellationToken);
 
 		return addresses.Length > 0 ? addresses[0] : throw new SocketException((int)SocketError.NoData);
 	}
@@ -19,7 +19,7 @@ internal class StunTestInputResolver(IDnsClient dnsClient)
 		return server;
 	}
 
-	public async Task<(Socks5CreateOption? Socks5Option, IPAddress ServerIp, IPEndPoint LocalEndPoint)> ResolveAsync(StunTestInput input, StunServer server, CancellationToken cancellationToken = default)
+	public static async Task<(Socks5CreateOption? Socks5Option, IPAddress ServerIp, IPEndPoint LocalEndPoint)> ResolveAsync(StunTestInput input, StunServer server, CancellationToken cancellationToken = default)
 	{
 		// 代理与 STUN 服务器的 DNS 解析互不依赖，并行执行
 		Task<Socks5CreateOption?> socks5Task = ResolveSocks5OptionAsync(input.Proxy, cancellationToken);
@@ -32,7 +32,7 @@ internal class StunTestInputResolver(IDnsClient dnsClient)
 		return (socks5CreateOption, serverIp, localEndPoint);
 	}
 
-	private async Task<Socks5CreateOption?> ResolveSocks5OptionAsync(ProxyOptions proxyOptions, CancellationToken cancellationToken = default)
+	private static async Task<Socks5CreateOption?> ResolveSocks5OptionAsync(ProxyOptions proxyOptions, CancellationToken cancellationToken = default)
 	{
 		HostnameEndpoint? proxyEndpoint = proxyOptions.GetSocks5Endpoint();
 
@@ -53,7 +53,7 @@ internal class StunTestInputResolver(IDnsClient dnsClient)
 		};
 	}
 
-	private async Task<(IPAddress ServerIp, IPEndPoint LocalEndPoint)> ResolveServerIpAndLocalEndPointAsync(StunServer server, string? localEndPointText, CancellationToken cancellationToken = default)
+	private static async Task<(IPAddress ServerIp, IPEndPoint LocalEndPoint)> ResolveServerIpAndLocalEndPointAsync(StunServer server, string? localEndPointText, CancellationToken cancellationToken = default)
 	{
 		IPEndPoint? localEndPoint = null;
 		if (!string.IsNullOrWhiteSpace(localEndPointText) && !IPEndPoint.TryParse(localEndPointText, out localEndPoint))

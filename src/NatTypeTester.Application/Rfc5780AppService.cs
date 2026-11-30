@@ -1,6 +1,6 @@
 namespace NatTypeTester.Application;
 
-internal class Rfc5780AppService(StunTestInputResolver resolver) : IRfc5780AppService
+internal class Rfc5780AppService : IRfc5780AppService
 {
 	private IStunClient5389? _client;
 
@@ -70,7 +70,7 @@ internal class Rfc5780AppService(StunTestInputResolver resolver) : IRfc5780AppSe
 	{
 		StunServer server = StunTestInputResolver.ParseStunServer(input.StunServer, transportType is TransportType.Tls or TransportType.Dtls ? StunServer.DefaultTlsPort : StunServer.DefaultPort);
 
-		(Socks5CreateOption? socks5CreateOption, IPAddress serverIp, IPEndPoint localEndPoint) = await resolver.ResolveAsync(input, server, cancellationToken);
+		(Socks5CreateOption? socks5CreateOption, IPAddress serverIp, IPEndPoint localEndPoint) = await StunTestInputResolver.ResolveAsync(input, server, cancellationToken);
 
 		try
 		{

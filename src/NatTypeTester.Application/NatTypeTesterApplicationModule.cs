@@ -8,8 +8,6 @@ public static class NatTypeTesterApplicationServiceCollectionExtensions
 		services.AddNatTypeTesterDomain();
 
 		services.AddHttpClient();
-		services.TryAddSingleton<IDnsClient, SystemDnsClient>();
-		services.TryAddTransient<StunTestInputResolver>();
 		services.TryAddSingleton<ILocalEndPointProvider, LocalEndPointProvider>();
 		services.TryAddTransient<IRfc3489AppService, Rfc3489AppService>();
 		services.TryAddTransient<IRfc5780AppService, Rfc5780AppService>();
