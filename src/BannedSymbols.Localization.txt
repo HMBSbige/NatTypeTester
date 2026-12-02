@@ -1,0 +1,6 @@
+// 只给 Domain、Application、Infrastructure 用。这几层只产出原因数据，给用户看的文字由 Domain.Shared、Application.Contracts 里的失败类型或界面生成，切换语言后才能跟着变
+// 这里只拦直接取本地化资源：取得资源集的三个入口和资源集类型本身。契约层生成的文字被存成字符串再往外传，分析器分不出来，靠评审
+P:NatTypeTester.Domain.Shared.Localization.NatTypeTesterLanguage.Current;构造失败原因，由它生成文字
+P:NatTypeTester.Domain.Shared.Localization.NatTypeTesterLanguage.Default;构造失败原因，由它生成文字
+M:NatTypeTester.Domain.Shared.Localization.NatTypeTesterLanguage.Create(System.String);构造失败原因，由它生成文字
+T:DotNetCampus.Localizations.ILocalizedValues;构造失败原因，由它生成文字

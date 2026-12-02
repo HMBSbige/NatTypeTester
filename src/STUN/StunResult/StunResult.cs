@@ -8,12 +8,12 @@ namespace STUN.StunResult;
 public abstract record StunResult
 {
 	/// <summary>
-	/// Gets or sets the public endpoint (mapped address) as observed by the STUN server.
+	/// The public endpoint (mapped address) as observed by the STUN server.
 	/// </summary>
-	public IPEndPoint? PublicEndPoint { get; set; }
+	public IPEndPoint? PublicEndPoint { get; init; }
 
 	/// <summary>
-	/// Gets or sets the local endpoint used to send the STUN request.
+	/// The local endpoint used to send the STUN request.
 	/// </summary>
-	public IPEndPoint? LocalEndPoint { get; set; }
+	public IPEndPoint? LocalEndPoint { get; init; }
 }

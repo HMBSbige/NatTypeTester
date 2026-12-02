@@ -1,6 +1,3 @@
-using Pipelines.Extensions;
-using System.Diagnostics.CodeAnalysis;
-using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 
@@ -9,80 +6,26 @@ namespace STUN.Proxy;
 /// <summary>
 /// A TCP proxy that connects directly to the destination without any intermediary.
 /// </summary>
-public class DirectTcpProxy : ITcpProxy
+public sealed class DirectTcpProxy : ITcpProxy
 {
 	/// <inheritdoc />
-	public IPEndPoint? CurrentLocalEndPoint
+	public async ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		get
-		{
-			ObjectDisposedException.ThrowIf(IsDisposed, this);
-			return TcpClient?.Client.LocalEndPoint as IPEndPoint;
-		}
-	}
-
-	/// <summary>
-	/// The underlying TCP client used for the connection.
-	/// </summary>
-	[SuppressMessage("Usage", "CA2213", Justification = "Dispose 通过虚方法 CloseClient 释放此客户端。")]
-	protected TcpClient? TcpClient;
-
-	/// <inheritdoc />
-	public virtual async ValueTask<IDuplexPipe> ConnectAsync(IPEndPoint local, IPEndPoint dst, CancellationToken cancellationToken = default)
-	{
-		ObjectDisposedException.ThrowIf(IsDisposed, this);
-
-		await CloseAsync(cancellationToken);
-
-		TcpClient = new TcpClient(local) { NoDelay = true };
-		await TcpClient.ConnectAsync(dst, cancellationToken);
-
-		return TcpClient.Client.AsDuplexPipe();
-	}
-
-	/// <inheritdoc />
-	public ValueTask CloseAsync(CancellationToken cancellationToken = default)
-	{
-		ObjectDisposedException.ThrowIf(IsDisposed, this);
-
-		CloseClient();
-
-		return default;
-	}
-
-	/// <summary>
-	/// Closes the underlying TCP client and releases its resources.
-	/// </summary>
-	protected virtual void CloseClient()
-	{
-		if (TcpClient is null)
-		{
-			return;
-		}
-
 		try
 		{
-			TcpClient.Client.Close(0);
+			SocketPipe pipe = await SocketPipe.ConnectAsync(local, remote, cancellationToken);
+			return pipe.ToConnection();
 		}
-		finally
+		catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionRefused)
 		{
-			TcpClient.Dispose();
-			TcpClient = default;
+			throw new StunServerRefusedException(@"The STUN server refused the connection.", ex);
 		}
 	}
 
 	/// <summary>
-	/// Gets a value indicating whether this proxy has been disposed.
+	/// Does nothing, as each connection owns its socket.
 	/// </summary>
-	public bool IsDisposed { get; private set; }
-
-	/// <inheritdoc />
 	public void Dispose()
 	{
-		IsDisposed = true;
-
-		CloseClient();
-
-		GC.SuppressFinalize(this);
 	}
 }

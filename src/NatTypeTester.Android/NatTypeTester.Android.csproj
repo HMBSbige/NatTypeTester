@@ -5,13 +5,12 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <PublishSingleFile>false</PublishSingleFile>
     <TrimMode>full</TrimMode>
     <ApplicationId>io.github.hmbsbige.nattypetester</ApplicationId>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
   </PropertyGroup>
 
-  <!-- versionName = MinVer version, versionCode = git commit count (auto-increments with every commit) -->
+  <!-- versionCode must increase monotonically for an update to install over the previous build, so it is the commit count; versionName is the MinVer version -->
   <Target Name="SetAndroidVersion" BeforeTargets="_GetAndroidPackageName" DependsOnTargets="MinVer">
     <Exec Command="git rev-list --count HEAD" ConsoleToMSBuild="true" StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" PropertyName="ApplicationVersion" />

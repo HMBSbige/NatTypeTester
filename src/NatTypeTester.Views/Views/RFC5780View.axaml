@@ -3,167 +3,63 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:vm="clr-namespace:NatTypeTester.ViewModels;assembly=NatTypeTester.ViewModels"
-    xmlns:localization="using:NatTypeTester.Domain.Shared.Localization"
-    xmlns:designViewModels="clr-namespace:NatTypeTester.Views.DesignViewModels"
-    xmlns:stun="clr-namespace:STUN.Enums;assembly=STUN"
-    xmlns:shared="clr-namespace:NatTypeTester.Domain.Shared;assembly=NatTypeTester.Domain.Shared"
-    xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:vm="using:NatTypeTester.ViewModels.Stun"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:stun="using:NatTypeTester.Domain.Shared.Stun"
+    xmlns:contracts="using:NatTypeTester.Application.Contracts.Stun"
+    xmlns:ctl="using:NatTypeTester.Views.Controls"
+    xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
     mc:Ignorable="d"
-    d:DesignWidth="380" d:DesignHeight="500"
+    d:DesignWidth="420" d:DesignHeight="480"
     x:Class="NatTypeTester.Views.Views.RFC5780View"
-    x:DataType="vm:RFC5780ViewModel">
-    <Design.DataContext>
-        <designViewModels:DesignRFC5780ViewModel />
-    </Design.DataContext>
+    x:DataType="vm:RFC5780ViewModel"
+    d:DataContext="{x:Static design:DesignData.RFC5780}">
 
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom"
-                Margin="8,4,8,8"
-                CornerRadius="4">
-            <Panel>
-                <Button
-                        Classes="accent"
-                        HorizontalAlignment="Stretch"
-                        Padding="8"
-                        HorizontalContentAlignment="Center"
-                        IsVisible="{Binding !IsTesting}"
-                        Command="{Binding DiscoveryNatTypeCommand}"
-                        CommandParameter="{x:Static shared:StunTestType.Combining}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:FluentIcon Icon="Play" IconVariant="Regular" />
-                        <TextBlock VerticalAlignment="Center"
-                                   Text="{Binding Test, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    </StackPanel>
-                </Button>
-                <Button
-                        Classes="accent"
-                        HorizontalAlignment="Stretch"
-                        Padding="8"
-                        HorizontalContentAlignment="Center"
-                        IsVisible="{Binding IsTesting}"
-                        Command="{Binding CancelTestCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <ic:FluentIcon Icon="Stop" IconVariant="Regular" />
-                        <TextBlock VerticalAlignment="Center"
-                                   Text="{Binding Cancel, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    </StackPanel>
-                </Button>
-            </Panel>
-        </Border>
-
+    <Grid RowDefinitions="*,Auto">
         <ScrollViewer>
-            <StackPanel Margin="8" Spacing="8">
-                <StackPanel Orientation="Horizontal" Spacing="10" IsEnabled="{Binding !IsTesting}">
-                    <RadioButton Content="UDP" GroupName="TransportType"
-                                 IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Udp}}" />
-                    <RadioButton Content="TCP" GroupName="TransportType"
-                                 IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Tcp}}" />
-                    <RadioButton Content="TLS" GroupName="TransportType"
-                                 IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Tls}}" />
-                    <RadioButton Content="DTLS" GroupName="TransportType"
-                                 IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Dtls}}" />
-                </StackPanel>
+            <StackPanel Classes="page">
+                <Border Classes="card" IsEnabled="{Binding !IsTesting}">
+                    <StackPanel>
+                        <ctl:FormRow Header="{Binding StunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <views:StunServerField DataContext="{Binding StunServer}" />
+                        </ctl:FormRow>
+                        <ctl:FormRow Header="{Binding Transport, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <Border Classes="segmented">
+                                <UniformGrid>
+                                    <RadioButton Content="UDP" IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Udp}}" />
+                                    <RadioButton Content="TCP" IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Tcp}}" />
+                                    <RadioButton Content="TLS" IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Tls}}" />
+                                    <RadioButton Content="DTLS" IsChecked="{Binding TransportType, Converter={StaticResource EnumToBoolConverter}, ConverterParameter={x:Static stun:TransportType.Dtls}}" />
+                                </UniformGrid>
+                            </Border>
+                        </ctl:FormRow>
+                        <ctl:FormRow Header="{Binding LocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <views:LocalEndPointField />
+                        </ctl:FormRow>
+                    </StackPanel>
+                </Border>
 
-                <StackPanel Spacing="3">
-                    <TextBlock
-                               Text="{Binding BindingTest, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <Grid ColumnDefinitions="*,4,Auto">
-                        <TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding BindingTestResult, Mode=OneWay}" />
-                        <Panel Grid.Column="2">
-                            <Button
-                                    Classes="accent"
-                                    ToolTip.Tip="{Binding BindingTest, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding !IsTesting}"
-                                    Command="{Binding DiscoveryNatTypeCommand}"
-                                    CommandParameter="{x:Static shared:StunTestType.Binding}">
-                                <ic:FluentIcon Icon="Play" IconVariant="Regular" />
-                            </Button>
-                            <Button Classes="accent"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding IsTesting}"
-                                    Command="{Binding CancelTestCommand}">
-                                <ic:FluentIcon Icon="Stop" IconVariant="Regular" />
-                            </Button>
-                        </Panel>
-                    </Grid>
-                </StackPanel>
-
-                <StackPanel Spacing="3">
-                    <TextBlock
-                               Text="{Binding MappingBehavior, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <Grid ColumnDefinitions="*,4,Auto">
-                        <TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding MappingBehavior, Mode=OneWay}" />
-                        <Panel Grid.Column="2">
-                            <Button
-                                    Classes="accent"
-                                    ToolTip.Tip="{Binding MappingBehavior, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding !IsTesting}"
-                                    Command="{Binding DiscoveryNatTypeCommand}"
-                                    CommandParameter="{x:Static shared:StunTestType.Mapping}">
-                                <ic:FluentIcon Icon="Play" IconVariant="Regular" />
-                            </Button>
-                            <Button Classes="accent"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding IsTesting}"
-                                    Command="{Binding CancelTestCommand}">
-                                <ic:FluentIcon Icon="Stop" IconVariant="Regular" />
-                            </Button>
-                        </Panel>
-                    </Grid>
-                </StackPanel>
-
-                <StackPanel Spacing="3"
-                            IsVisible="{Binding TransportType, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static stun:TransportType.Udp}}">
-                    <TextBlock
-                               Text="{Binding FilteringBehavior, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <Grid ColumnDefinitions="*,4,Auto">
-                        <TextBox Grid.Column="0" IsReadOnly="True" Text="{Binding FilteringBehavior, Mode=OneWay}" />
-                        <Panel Grid.Column="2">
-                            <Button
-                                    Classes="accent"
-                                    ToolTip.Tip="{Binding FilteringBehavior, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding !IsTesting}"
-                                    Command="{Binding DiscoveryNatTypeCommand}"
-                                    CommandParameter="{x:Static shared:StunTestType.Filtering}">
-                                <ic:FluentIcon Icon="Play" IconVariant="Regular" />
-                            </Button>
-                            <Button Classes="accent"
-                                    Padding="8"
-                                    VerticalAlignment="Stretch"
-                                    IsVisible="{Binding IsTesting}"
-                                    Command="{Binding CancelTestCommand}">
-                                <ic:FluentIcon Icon="Stop" IconVariant="Regular" />
-                            </Button>
-                        </Panel>
-                    </Grid>
-                </StackPanel>
-
-                <StackPanel Spacing="3" IsEnabled="{Binding !IsTesting}">
-                    <TextBlock
-                               Text="{Binding LocalEnd, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <ComboBox IsEditable="True"
-                              ItemsSource="{Binding LocalEndPoints}"
-                              PlaceholderText="{Binding LocalEndPlaceholder, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                              Text="{Binding LocalEnd}"
-                              HorizontalAlignment="Stretch" />
-                </StackPanel>
-
-                <StackPanel Spacing="3">
-                    <TextBlock
-                               Text="{Binding PublicEnd, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <TextBox IsReadOnly="True" Text="{Binding PublicEndPoint, Mode=OneWay}" />
-                </StackPanel>
+                <Border Classes="card">
+                    <StackPanel>
+                        <ctl:ResultRow Header="{Binding BindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding BindingTestResult}"
+                                       Command="{Binding DiscoveryNatTypeCommand}" CommandParameter="{x:Static contracts:StunTestType.Binding}"
+                                       CommandName="{Binding RunBindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                        <ctl:ResultRow Header="{Binding MappingBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding MappingBehavior}"
+                                       Command="{Binding DiscoveryNatTypeCommand}" CommandParameter="{x:Static contracts:StunTestType.Mapping}"
+                                       CommandName="{Binding RunMappingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                        <ctl:ResultRow Header="{Binding FilteringBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding FilteringBehavior}"
+                                       Command="{Binding DiscoveryNatTypeCommand}" CommandParameter="{x:Static contracts:StunTestType.Filtering}"
+                                       CommandName="{Binding RunFilteringTest, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                       IsVisible="{Binding IsFilteringSupported}" />
+                        <ctl:ResultRow Header="{Binding PublicEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding PublicEndPoint}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
-    </DockPanel>
+
+        <ctl:TestActionBar Grid.Row="1" IsTesting="{Binding IsTesting}" CancelCommand="{Binding CancelTestCommand}"
+                           Command="{Binding DiscoveryNatTypeCommand}" CommandParameter="{x:Static contracts:StunTestType.Combining}" />
+    </Grid>
 
 </UserControl>

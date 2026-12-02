@@ -1,22 +1,35 @@
-using DTLS.Common;
-using DTLS.Dtls;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Tls;
 
 namespace STUN.Proxy;
 
 /// <summary>
 /// A UDP proxy that wraps an inner <see cref="IUdpProxy"/> with DTLS encryption.
 /// </summary>
-/// <param name="innerProxy">The inner UDP proxy to wrap with DTLS.</param>
-/// <param name="serverName">The target server name for DTLS handshake.</param>
+/// <remarks>
+/// DTLS 1.2 servers without the extended master secret (RFC 7627) are accepted, as many STUN servers lack it.
+/// Such a session is never resumed, exports no keying material and authenticates no client, so a master secret not bound to its handshake costs STUN nothing.
+/// </remarks>
+/// <param name="innerProxy">The proxy that carries the DTLS records, which this proxy owns.</param>
+/// <param name="targetHost">The server name to send in SNI and that the server certificate must identify.</param>
 /// <param name="skipCertificateValidation">Whether to skip server certificate validation.</param>
-public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertificateValidation = false) : IUdpProxy
+public sealed class DtlsProxy(IUdpProxy innerProxy, string targetHost, bool skipCertificateValidation = false) : IUdpProxy
 {
-	private (DtlsTransport Transport, UdpProxyDatagramTransport Datagram)? _dtlsSession;
+	private readonly DtlsConfiguration _configuration = DtlsConfiguration.CreateClient
+	(
+		new DtlsClientOptions
+		{
+			TargetHost = targetHost,
+			AllowLegacyMainSecret = true,
+			CertificateValidator = skipCertificateValidation ? InsecureCertificateValidator.Instance : null
+		}
+	);
 
-	/// <inheritdoc />
-	public Socket Client => innerProxy.Client;
+	private (DtlsTransport Transport, PeerDatagrams Datagrams)? _session;
+
+	private bool _disposed;
 
 	/// <inheritdoc />
 	public ValueTask ConnectAsync(CancellationToken cancellationToken = default)
@@ -26,30 +39,17 @@ public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertifi
 
 	/// <inheritdoc />
 	/// <remarks>
-	/// Each call discards the current DTLS session and performs a new handshake with <paramref name="remoteEP"/>
+	/// Each call discards the current DTLS session and performs a new handshake with <paramref name="remote"/>
 	/// over the same inner proxy, so that every request reaches the endpoint it is addressed to.
 	/// </remarks>
-	public async ValueTask<int> SendToAsync(ReadOnlyMemory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEP, CancellationToken cancellationToken = default)
+	public async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		if (remoteEP is not IPEndPoint remote)
-		{
-			ThrowNotSupportedException();
-		}
+		// 释放旧会话一定会发 close_notify。对端回复的 close_notify 对新会话来说是未知 epoch 或认证失败的记录，会被静默丢弃；
+		// 来自其他服务器的回复则进不了新会话，因为适配器只接收 peer 发来的报文
+		await DisposeSessionAsync();
 
-		// 旧会话只释放、不发 close_notify：DTLS 1.2 对端会回复 close_notify，回复会落入新会话的握手并使其失败
-		DisposeDtlsTransport();
-
-		UdpProxyDatagramTransport datagram = new(innerProxy, remote);
-
-		DtlsClientOptions options = new()
-		{
-			ServerName = serverName,
-			RemoteCertificateValidation = skipCertificateValidation
-				? static (_, _, _) => true
-				: default
-		};
-
-		DtlsTransport transport = await DtlsTransport.CreateClientAsync(datagram, options, cancellationToken);
+		PeerDatagrams datagrams = new(innerProxy, remote);
+		DtlsTransport transport = new(datagrams, _configuration);
 
 		try
 		{
@@ -61,30 +61,27 @@ public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertifi
 			throw;
 		}
 
-		_dtlsSession = (transport, datagram);
+		_session = (transport, datagrams);
 
-		await transport.SendAsync(buffer, cancellationToken);
-		return buffer.Length;
-
-		static void ThrowNotSupportedException()
-		{
-			throw new NotSupportedException();
-		}
+		await transport.SendAsync(datagram, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask<SocketReceiveMessageFromResult> ReceiveMessageFromAsync(Memory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEndPoint, CancellationToken cancellationToken = default)
+	public async ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
-		(DtlsTransport session, UdpProxyDatagramTransport datagram) = _dtlsSession ?? throw new InvalidOperationException("DTLS session has not been established.");
+		(DtlsTransport transport, PeerDatagrams datagrams) = _session ?? throw new InvalidOperationException(@"DTLS session has not been established.");
 
-		int received = await session.ReceiveAsync(buffer, cancellationToken);
+		int received = await transport.ReceiveAsync(buffer, cancellationToken);
 
-		return new SocketReceiveMessageFromResult
+		if (received < 0)
 		{
-			ReceivedBytes = received,
-			RemoteEndPoint = datagram.LastRemoteEndPoint ?? throw new InvalidOperationException("No remote endpoint received."),
-			PacketInformation = datagram.LastPacketInformation
-		};
+			// 对端已发 close_notify，不会再有响应，与沉默的服务器一样交给 STUN 超时处理；直接返回 -1 会让调用方 Slice 时抛异常
+			await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+		}
+
+		// 握手完成时一定已经收到过数据报
+		IPEndPoint local = datagrams.LastLocal ?? throw new UnreachableException();
+		return new UdpProxyReceiveResult(received, datagrams.Peer, local);
 	}
 
 	/// <inheritdoc />
@@ -92,7 +89,7 @@ public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertifi
 	{
 		try
 		{
-			await CloseDtlsTransportAsync(cancellationToken);
+			await DisposeSessionAsync();
 		}
 		finally
 		{
@@ -103,78 +100,71 @@ public class DtlsProxy(IUdpProxy innerProxy, string serverName, bool skipCertifi
 	/// <inheritdoc />
 	public async ValueTask DisposeAsync()
 	{
+		if (_disposed)
+		{
+			return;
+		}
+
+		_disposed = true;
+
 		try
 		{
-			await CloseDtlsTransportAsync();
+			await DisposeSessionAsync();
 		}
 		finally
 		{
+			_configuration.Dispose();
 			await innerProxy.DisposeAsync();
-			GC.SuppressFinalize(this);
 		}
 	}
 
-	/// <inheritdoc />
-	public void Dispose()
+	private async ValueTask DisposeSessionAsync()
 	{
-		try
-		{
-			DisposeDtlsTransport();
-		}
-		finally
-		{
-			innerProxy.Dispose();
-			GC.SuppressFinalize(this);
-		}
-	}
-
-	private async ValueTask CloseDtlsTransportAsync(CancellationToken cancellationToken = default)
-	{
-		if (_dtlsSession is not { Transport: var session })
+		if (_session is not { Transport: var transport })
 		{
 			return;
 		}
 
-		_dtlsSession = null;
-
-		try
-		{
-			await session.CloseAsync(cancellationToken);
-		}
-		finally
-		{
-			await session.DisposeAsync();
-		}
+		_session = null;
+		await transport.DisposeAsync();
 	}
 
-	private void DisposeDtlsTransport()
+	private sealed class PeerDatagrams(IUdpProxy proxy, IPEndPoint peer) : IDatagramTransport
 	{
-		if (_dtlsSession is not { Transport: var session })
-		{
-			return;
-		}
+		public IPEndPoint Peer => peer;
 
-		_dtlsSession = null;
-		session.Dispose();
-	}
-
-	private sealed class UdpProxyDatagramTransport(IUdpProxy proxy, IPEndPoint peerEndPoint) : IDatagramTransport
-	{
-		public EndPoint? LastRemoteEndPoint { get; private set; }
-
-		public IPPacketInformation LastPacketInformation { get; private set; }
-
-		public async ValueTask SendAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken = default)
-		{
-			await proxy.SendToAsync(datagram, SocketFlags.None, peerEndPoint, cancellationToken);
-		}
+		// DtlsTransport 的后台接收循环写入，ReceiveFromAsync 读取，可能读到更早的数据报的值；
+		// 数据报都来自同一个 peer、到达同一个本地地址，所以这个竞争无害
+		public IPEndPoint? LastLocal { get; private set; }
 
 		public async ValueTask<int> ReceiveAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
-			SocketReceiveMessageFromResult result = await proxy.ReceiveMessageFromAsync(buffer, SocketFlags.None, peerEndPoint, cancellationToken);
-			LastRemoteEndPoint = result.RemoteEndPoint;
-			LastPacketInformation = result.PacketInformation;
-			return result.ReceivedBytes;
+			while (true)
+			{
+				UdpProxyReceiveResult result;
+
+				try
+				{
+					result = await proxy.ReceiveFromAsync(buffer, cancellationToken);
+				}
+				catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset)
+				{
+					// IUdpProxy 允许报告 ConnectionReset，而这里抛出的任何异常都会让整个 DTLS 连接失败
+					continue;
+				}
+
+				// 丢弃其他来源的数据报，包括上一个会话的服务器迟到的报文
+				if (peer.Equals(result.Remote))
+				{
+					LastLocal = result.Local;
+					return result.ReceivedBytes;
+				}
+			}
+		}
+
+		public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, CancellationToken cancellationToken = default)
+		{
+			return proxy.SendToAsync(datagram, peer, cancellationToken);
 		}
 	}
 }

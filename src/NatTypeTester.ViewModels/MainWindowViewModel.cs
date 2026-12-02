@@ -1,14 +1,14 @@
 namespace NatTypeTester.ViewModels;
 
-public class MainWindowViewModel : ViewModelBase
+public sealed class MainWindowViewModel(RFC5780ViewModel rfc5780, RFC3489ViewModel rfc3489, SettingsViewModel settings, ISettingsAppService settingsAppService) : ViewModelBase
 {
 	private bool _startupTasksStarted;
 
-	public RFC3489ViewModel RFC3489ViewModel => AppLocator.Current.GetRequiredService<RFC3489ViewModel>();
+	public RFC5780ViewModel RFC5780 { get; } = rfc5780;
 
-	public RFC5780ViewModel RFC5780ViewModel => AppLocator.Current.GetRequiredService<RFC5780ViewModel>();
+	public RFC3489ViewModel RFC3489 { get; } = rfc3489;
 
-	public SettingsViewModel SettingsViewModel => AppLocator.Current.GetRequiredService<SettingsViewModel>();
+	public SettingsViewModel Settings { get; } = settings;
 
 	public void RunStartupTasks()
 	{
@@ -23,11 +23,7 @@ public class MainWindowViewModel : ViewModelBase
 
 	private async Task RunStartupTasksAsync(CancellationToken cancellationToken)
 	{
-		IAppConfigManager configManager = AppLocator.Current.GetRequiredService<IAppConfigManager>();
-		AppConfig config = await configManager.GetAsync(cancellationToken);
-		SettingsViewModel settingsViewModel = SettingsViewModel;
-
-		settingsViewModel.ApplyConfig(config);
-		await settingsViewModel.Update.CheckForUpdateOnStartupAsync(config, cancellationToken);
+		Settings.ApplySettings(await settingsAppService.GetAsync(cancellationToken));
+		Settings.StartAutoCheck();
 	}
 }

@@ -3,73 +3,50 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:vm="clr-namespace:NatTypeTester.ViewModels;assembly=NatTypeTester.ViewModels"
-    xmlns:localization="using:NatTypeTester.Domain.Shared.Localization"
-    xmlns:designViewModels="clr-namespace:NatTypeTester.Views.DesignViewModels"
+    xmlns:vm="using:NatTypeTester.ViewModels.Stun"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
     xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:ctl="using:NatTypeTester.Views.Controls"
+    xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
     mc:Ignorable="d"
-    d:DesignWidth="380" d:DesignHeight="500"
+    d:DesignWidth="420" d:DesignHeight="480"
     x:Class="NatTypeTester.Views.Views.RFC3489View"
-    x:DataType="vm:RFC3489ViewModel">
-    <Design.DataContext>
-        <designViewModels:DesignRFC3489ViewModel />
-    </Design.DataContext>
+    x:DataType="vm:RFC3489ViewModel"
+    d:DataContext="{x:Static design:DesignData.RFC3489}">
 
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom"
-                Margin="8,4,8,8"
-                CornerRadius="4">
-            <Button
-                    Classes="accent"
-                    HorizontalAlignment="Stretch"
-                    Padding="8"
-                    HorizontalContentAlignment="Center"
-                    Command="{Binding TestClassicNatTypeCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ic:FluentIcon Icon="Play" IconVariant="Regular" />
-                    <TextBlock VerticalAlignment="Center"
-                               Text="{Binding Test, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                </StackPanel>
-            </Button>
-        </Border>
-
+    <Grid RowDefinitions="*,Auto">
         <ScrollViewer>
-            <StackPanel Margin="8" Spacing="8">
-                <Border Background="{DynamicResource NotificationCardWarningBackgroundBrush}"
-                        BorderBrush="{DynamicResource SystemControlTransientBorderBrush}"
-                        BorderThickness="1" CornerRadius="8" Padding="10">
+            <StackPanel Classes="page">
+                <Border Classes="warningBanner">
                     <DockPanel>
-                        <ic:FluentIcon Icon="Warning" IconVariant="Color" DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Top" />
-                        <TextBlock
-                                   Text="{Binding RFC3489Warning, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                                   TextWrapping="Wrap"
-                                   Foreground="{DynamicResource SystemControlPageTextBaseHighBrush}" />
+                        <ic:FluentIcon Icon="Warning" />
+                        <TextBlock Text="{Binding RFC3489Warning, Source={x:Static l:NatTypeTesterLanguage.Current}}" TextWrapping="Wrap" />
                     </DockPanel>
                 </Border>
 
-                <StackPanel Spacing="3">
-                    <TextBlock
-                               Text="{Binding NatType, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <TextBox IsReadOnly="True" Text="{Binding NatType, Mode=OneWay}" />
-                </StackPanel>
+                <Border Classes="card" IsEnabled="{Binding !IsTesting}">
+                    <StackPanel>
+                        <ctl:FormRow Header="{Binding StunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <views:StunServerField DataContext="{Binding StunServer}" />
+                        </ctl:FormRow>
+                        <ctl:FormRow Header="{Binding LocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <views:LocalEndPointField />
+                        </ctl:FormRow>
+                    </StackPanel>
+                </Border>
 
-                <StackPanel Spacing="3" IsEnabled="{Binding !IsTesting}">
-                    <TextBlock
-                               Text="{Binding LocalEnd, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <ComboBox IsEditable="True"
-                              ItemsSource="{Binding LocalEndPoints}"
-                              PlaceholderText="{Binding LocalEndPlaceholder, Source={x:Static localization:NatTypeTesterLanguage.Current}}"
-                              Text="{Binding LocalEnd}"
-                              HorizontalAlignment="Stretch" />
-                </StackPanel>
-
-                <StackPanel Spacing="3">
-                    <TextBlock
-                               Text="{Binding PublicEnd, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                    <TextBox IsReadOnly="True" Text="{Binding PublicEndPoint, Mode=OneWay}" />
-                </StackPanel>
+                <Border Classes="card">
+                    <StackPanel>
+                        <ctl:ResultRow Header="{Binding NatType, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding NatType}" />
+                        <ctl:ResultRow Header="{Binding PublicEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}" Value="{Binding PublicEndPoint}" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
-    </DockPanel>
+
+        <ctl:TestActionBar Grid.Row="1" IsTesting="{Binding IsTesting}" CancelCommand="{Binding CancelTestCommand}"
+                           Command="{Binding TestClassicNatTypeCommand}" />
+    </Grid>
 
 </UserControl>

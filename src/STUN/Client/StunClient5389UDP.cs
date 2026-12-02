@@ -1,4 +1,3 @@
-using STUN.Messages;
 using STUN.Proxy;
 using STUN.StunResult;
 using System.Net;
@@ -9,136 +8,66 @@ namespace STUN.Client;
 /// A UDP-based STUN client implementing RFC 5389/5780 NAT behavior discovery,
 /// supporting binding, mapping behavior, and filtering behavior tests.
 /// </summary>
-public class StunClient5389UDP : IStunClient5389, IUdpStunClient, IAsyncDisposable
+/// <remarks>
+/// Each test connects the proxy first and closes it at the end.
+/// </remarks>
+/// <param name="server">The STUN server to test against.</param>
+/// <param name="proxy">The proxy to send through, which stays the caller's to dispose.</param>
+public sealed class StunClient5389UDP(IPEndPoint server, IUdpProxy proxy) : IStunClient5389
 {
-	/// <inheritdoc />
-	public TimeSpan ReceiveTimeout { get; set; } = TimeSpan.FromSeconds(3);
-
-	private readonly IPEndPoint _remoteEndPoint;
-
-	private readonly IUdpProxy _proxy;
-
-	private readonly bool _ownedProxy;
-
-	/// <inheritdoc />
-	public StunResult5389 State { get; private set; } = new();
+	private readonly bool _ownsProxy;
 
 	/// <summary>
-	/// Initializes a new instance of the <see cref="StunClient5389UDP"/> class.
+	/// Creates a client that sends from <paramref name="local"/> through a socket it owns.
 	/// </summary>
-	/// <param name="server">The STUN server endpoint to query.</param>
-	/// <param name="local">The local endpoint to bind to.</param>
-	/// <param name="proxy">An optional UDP proxy for sending and receiving STUN messages.</param>
-	/// <param name="ownedProxy">Whether this client owns and should dispose the proxy.</param>
-	public StunClient5389UDP(IPEndPoint server, IPEndPoint local, IUdpProxy? proxy = default, bool ownedProxy = true)
+	public StunClient5389UDP(IPEndPoint server, IPEndPoint local) : this(server, new NoneUdpProxy(local))
 	{
-		_proxy = proxy ?? new NoneUdpProxy(local);
-		_ownedProxy = ownedProxy;
+		_ownsProxy = true;
+	}
 
-		_remoteEndPoint = server;
+	/// <summary>
+	/// The time to wait for each response.
+	/// </summary>
+	/// <remarks>
+	/// Connecting the proxy and sending each request are each limited to the same duration, timed separately,
+	/// which also bounds the handshake when the proxy is a <see cref="DtlsProxy"/>.
+	/// </remarks>
+	public TimeSpan ReceiveTimeout { get; init; } = TimeSpan.FromSeconds(3);
 
-		State.LocalEndPoint = local;
+	/// <inheritdoc />
+	public ValueTask<StunResult5389> QueryAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
+	{
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return proxy.RunDiscoveryAsync(discovery, discovery.CreateQuery(), ReceiveTimeout, progress, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask ConnectProxyAsync(CancellationToken cancellationToken = default)
+	public ValueTask<StunResult5389> BindingTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
 	{
-		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		cts.CancelAfter(ReceiveTimeout);
-
-		await _proxy.ConnectAsync(cts.Token);
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return proxy.RunDiscoveryAsync(discovery, discovery.CreateBindingTest(), ReceiveTimeout, progress, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask CloseProxyAsync(CancellationToken cancellationToken = default)
+	public ValueTask<StunResult5389> MappingBehaviorTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
 	{
-		await _proxy.CloseAsync(cancellationToken);
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return proxy.RunDiscoveryAsync(discovery, discovery.CreateMappingBehaviorTest(), ReceiveTimeout, progress, cancellationToken);
+	}
+
+	/// <summary>
+	/// Performs a NAT filtering behavior test as defined in RFC 5780.
+	/// <paramref name="progress"/> receives the result when the test starts and after each response or timeout.
+	/// </summary>
+	public ValueTask<StunResult5389> FilteringBehaviorTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
+	{
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return proxy.RunDiscoveryAsync(discovery, discovery.CreateFilteringBehaviorTest(), ReceiveTimeout, progress, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask QueryAsync(CancellationToken cancellationToken = default)
+	public ValueTask DisposeAsync()
 	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		State = session.Result;
-		StunDiscoveryAction? action = session.CreateQuery();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-			State = session.Result;
-		}
-	}
-
-	/// <inheritdoc />
-	public async ValueTask<StunResult5389> BindingTestAsync(CancellationToken cancellationToken = default)
-	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		StunDiscoveryAction? action = session.CreateBindingTest();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-		}
-
-		return session.Result;
-	}
-
-	/// <inheritdoc />
-	public async ValueTask MappingBehaviorTestAsync(CancellationToken cancellationToken = default)
-	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		State = session.Result;
-		StunDiscoveryAction? action = session.CreateMappingBehaviorTest();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-			State = session.Result;
-		}
-	}
-
-	/// <inheritdoc />
-	public async ValueTask FilteringBehaviorTestAsync(CancellationToken cancellationToken = default)
-	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		State = session.Result;
-		StunDiscoveryAction? action = session.CreateFilteringBehaviorTest();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-			State = session.Result;
-		}
-	}
-
-	private ValueTask<StunResponse?> RequestAsync(StunMessage5389 sendMessage, IPEndPoint remote, CancellationToken cancellationToken)
-	{
-		return _proxy.RequestAsync(sendMessage, remote, ReceiveTimeout, cancellationToken);
-	}
-
-	/// <inheritdoc />
-	public async ValueTask DisposeAsync()
-	{
-		if (_ownedProxy)
-		{
-			await _proxy.DisposeAsync();
-		}
-
-		GC.SuppressFinalize(this);
-	}
-
-	/// <inheritdoc />
-	public void Dispose()
-	{
-		if (_ownedProxy)
-		{
-			_proxy.Dispose();
-		}
-
-		GC.SuppressFinalize(this);
+		return _ownsProxy ? proxy.DisposeAsync() : default;
 	}
 }

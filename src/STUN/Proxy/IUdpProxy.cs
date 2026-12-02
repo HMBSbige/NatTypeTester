@@ -1,49 +1,36 @@
 using System.Net;
-using System.Net.Sockets;
 
 namespace STUN.Proxy;
 
 /// <summary>
 /// Defines a UDP proxy that can send and receive datagrams, optionally through an intermediary.
 /// </summary>
-public interface IUdpProxy : IDisposable, IAsyncDisposable
+/// <remarks>
+/// Disposal is asynchronous only, as a DTLS session sends close_notify when it ends.
+/// </remarks>
+public interface IUdpProxy : IAsyncDisposable
 {
-	/// <summary>
-	/// Gets the underlying socket used for UDP communication.
-	/// </summary>
-	Socket Client { get; }
-
 	/// <summary>
 	/// Establishes the proxy connection.
 	/// </summary>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>A task representing the asynchronous connect operation.</returns>
 	ValueTask ConnectAsync(CancellationToken cancellationToken = default);
 
 	/// <summary>
-	/// Closes the proxy connection and releases associated resources.
+	/// Closes the proxy connection, after which <see cref="ConnectAsync"/> can establish it again.
 	/// </summary>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>A task representing the asynchronous close operation.</returns>
 	ValueTask CloseAsync(CancellationToken cancellationToken = default);
 
 	/// <summary>
-	/// Receives a UDP datagram and returns the sender information.
+	/// Sends <paramref name="datagram"/> to <paramref name="remote"/>.
 	/// </summary>
-	/// <param name="buffer">The buffer to store the received data.</param>
-	/// <param name="socketFlags">The socket flags for the receive operation.</param>
-	/// <param name="remoteEndPoint">The remote endpoint to receive from.</param>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The result containing received bytes, remote endpoint, and packet information.</returns>
-	ValueTask<SocketReceiveMessageFromResult> ReceiveMessageFromAsync(Memory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEndPoint, CancellationToken cancellationToken = default);
+	ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, CancellationToken cancellationToken = default);
 
 	/// <summary>
-	/// Sends a UDP datagram to the specified remote endpoint.
+	/// Receives a UDP datagram from any remote endpoint.
 	/// </summary>
-	/// <param name="buffer">The data to send.</param>
-	/// <param name="socketFlags">The socket flags for the send operation.</param>
-	/// <param name="remoteEP">The destination endpoint.</param>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The number of bytes sent.</returns>
-	ValueTask<int> SendToAsync(ReadOnlyMemory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEP, CancellationToken cancellationToken = default);
+	/// <remarks>
+	/// A <see cref="System.Net.Sockets.SocketException"/> with <see cref="System.Net.Sockets.SocketError.ConnectionReset"/> reports
+	/// an ICMP port unreachable message caused by an earlier datagram, after which receiving can continue.
+	/// </remarks>
+	ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default);
 }

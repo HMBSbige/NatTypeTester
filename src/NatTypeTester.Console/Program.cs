@@ -1,10 +1,14 @@
+using NatTypeTester.Application;
+using NatTypeTester.Infrastructure;
+
 await using ServiceProvider serviceProvider = new ServiceCollection()
-	.AddNatTypeTesterApplication()
+	.AddInfrastructure()
+	.AddApplication()
 	.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
-IServiceProvider sp = serviceProvider;
+IRfc3489AppService rfc3489Service = serviceProvider.GetRequiredService<IRfc3489AppService>();
+IRfc5780AppService rfc5780Service = serviceProvider.GetRequiredService<IRfc5780AppService>();
 
-// Common options
 Option<string> serverOption = new("--server", "-s")
 {
 	Required = true,
@@ -32,7 +36,6 @@ Option<string?> proxyPasswordOption = new("--proxy-password")
 	Description = NatTypeTesterLanguage.Current.ProxyPassword
 };
 
-// RFC 5780 specific options
 Option<bool> skipCertOption = new("--skip-cert")
 {
 	Description = NatTypeTesterLanguage.Current.SkipCertificateValidation
@@ -40,39 +43,34 @@ Option<bool> skipCertOption = new("--skip-cert")
 Option<TransportType> transportOption = new("--transport", "-t")
 {
 	Description = NatTypeTesterLanguage.Current.TransportProtocol,
-	DefaultValueFactory = _ => TransportType.Udp
+	DefaultValueFactory = static _ => TransportType.Udp
 };
 Option<StunTestType> testTypeOption = new("--test-type")
 {
 	Description = NatTypeTesterLanguage.Current.TestType,
-	DefaultValueFactory = _ => StunTestType.Combining
+	DefaultValueFactory = static _ => StunTestType.Combining
 };
 
-// rfc3489 subcommand
 Command rfc3489Command = new("rfc3489", NatTypeTesterLanguage.Current.RFC3489Description);
 
 rfc3489Command.SetAction
-(async (result, cancellationToken) =>
+((result, cancellationToken) =>
 	{
 		StunTestInput input = BuildStunTestInput(result);
 
-		ClassicStunResult result3489 = await AnsiConsole.Status()
-			.StartAsync(NatTypeTesterLanguage.Current.Testing, _ => sp.GetRequiredService<IRfc3489AppService>().TestAsync(input, cancellationToken));
-
-		cancellationToken.ThrowIfCancellationRequested();
-
-		ShowResultTable
+		return RunTestAsync<ClassicNatResult>
 		(
 			[
-				(NatTypeTesterLanguage.Current.NatType, result3489.NatType, "cyan"),
-				(NatTypeTesterLanguage.Current.PublicEnd, result3489.PublicEndPoint, "green"),
-				(NatTypeTesterLanguage.Current.LocalEnd, result3489.LocalEndPoint, "yellow")
-			]
+				new(NatTypeTesterLanguage.Current.NatType, static value => value.NatType, "cyan"),
+				new(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"),
+				new(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow")
+			],
+			progress => rfc3489Service.TestAsync(input, progress, cancellationToken),
+			cancellationToken
 		);
 	}
 );
 
-// rfc5780 subcommand
 Command rfc5780Command = new("rfc5780", NatTypeTesterLanguage.Current.RFC5780Description)
 {
 	skipCertOption,
@@ -81,55 +79,33 @@ Command rfc5780Command = new("rfc5780", NatTypeTesterLanguage.Current.RFC5780Des
 };
 
 rfc5780Command.SetAction
-(async (result, cancellationToken) =>
+((result, cancellationToken) =>
 	{
 		StunTestInput input = BuildStunTestInput(result);
 		TransportType transport = result.GetValue(transportOption);
 		StunTestType testType = result.GetValue(testTypeOption);
 
-		IRfc5780AppService service = sp.GetRequiredService<IRfc5780AppService>();
+		List<ResultRow<NatBehaviorResult>> rows = [];
 
-		StunResult5389 result5780 = await AnsiConsole.Status()
-			.StartAsync
-			(
-				NatTypeTesterLanguage.Current.Testing,
-				_ => testType switch
-				{
-					StunTestType.Binding => service.BindingTestAsync(input, transport, cancellationToken),
-					StunTestType.Mapping => service.MappingBehaviorTestAsync(input, transport, cancellationToken),
-					StunTestType.Filtering => service.FilteringBehaviorTestAsync(input, transport, cancellationToken),
-					_ => service.TestAsync(input, transport, cancellationToken)
-				}
-			);
-
-		cancellationToken.ThrowIfCancellationRequested();
-
-		ShowResultTable(GetRows());
-		return;
-
-		IEnumerable<(string, object?, string)> GetRows()
+		if (testType is StunTestType.Combining or StunTestType.Binding)
 		{
-			if (testType is StunTestType.Combining or StunTestType.Binding)
-			{
-				yield return (NatTypeTesterLanguage.Current.BindingTest, result5780.BindingTestResult, "cyan");
-			}
-
-			if (testType is StunTestType.Combining or StunTestType.Mapping)
-			{
-				yield return (NatTypeTesterLanguage.Current.MappingBehavior, result5780.MappingBehavior, "magenta");
-			}
-
-			bool shouldShowFilteringBehavior = testType is StunTestType.Filtering
-				|| testType is StunTestType.Combining && transport is TransportType.Udp;
-
-			if (shouldShowFilteringBehavior)
-			{
-				yield return (NatTypeTesterLanguage.Current.FilteringBehavior, result5780.FilteringBehavior, "blue");
-			}
-
-			yield return (NatTypeTesterLanguage.Current.PublicEnd, result5780.PublicEndPoint, "green");
-			yield return (NatTypeTesterLanguage.Current.LocalEnd, result5780.LocalEndPoint, "yellow");
+			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.BindingTest, static value => value.BindingTestResult, "cyan"));
 		}
+
+		if (testType is StunTestType.Combining or StunTestType.Mapping)
+		{
+			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.MappingBehavior, static value => value.MappingBehavior, "magenta"));
+		}
+
+		if (testType is StunTestType.Filtering or StunTestType.Combining && transport.SupportsFilteringTest)
+		{
+			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.FilteringBehavior, static value => value.FilteringBehavior, "blue"));
+		}
+
+		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"));
+		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow"));
+
+		return RunTestAsync(rows, progress => rfc5780Service.TestAsync(input, transport, testType, progress, cancellationToken), cancellationToken);
 	}
 );
 
@@ -149,30 +125,74 @@ try
 	// Report action failures here: the default handler prints the full stack trace and says nothing on cancellation
 	return await rootCommand.Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
 }
-catch (OperationCanceledException)
-{
-	AnsiConsole.MarkupLineInterpolated($"[yellow]{NatTypeTesterLanguage.Current.Cancelled}[/]");
-	return 1;
-}
 catch (Exception ex)
 {
-	AnsiConsole.MarkupLineInterpolated($"[red]{NatTypeTesterLanguage.Current.Error}:[/] {ex.Message}");
+	AnsiConsole.MarkupLineInterpolated(CultureInfo.CurrentCulture, $"[red]{NatTypeTesterLanguage.Current.Error}:[/] {ex.Message}");
 	return 1;
 }
 
-void ShowResultTable(IEnumerable<(string Property, object? Value, string Color)> rows)
+async Task<int> RunTestAsync<TResult>(IReadOnlyList<ResultRow<TResult>> rows, Func<IProgress<TResult>?, Task<TResult>> test, CancellationToken cancellationToken)
 {
 	Table table = new Table()
 		.Border(TableBorder.Rounded)
 		.AddColumn($"[bold]{NatTypeTesterLanguage.Current.Property.ToString().EscapeMarkup()}[/]")
 		.AddColumn($"[bold]{NatTypeTesterLanguage.Current.Value.ToString().EscapeMarkup()}[/]");
 
-	foreach ((string property, object? value, string color) in rows)
+	foreach (ResultRow<TResult> row in rows)
 	{
-		table.AddRow(property.EscapeMarkup(), $"[{color}]{value?.ToString()?.EscapeMarkup() ?? string.Empty}[/]");
+		table.AddRow(row.Property.EscapeMarkup(), string.Empty);
 	}
 
-	AnsiConsole.Write(table);
+	try
+	{
+		// Live redraws by moving the cursor, which fails when the output is redirected, so write the final table once instead
+		if (!AnsiConsole.Profile.Out.IsTerminal)
+		{
+			Fill(await test(null));
+			AnsiConsole.Write(table);
+			return 0;
+		}
+
+		table.Caption(NatTypeTesterLanguage.Current.Testing);
+
+		await AnsiConsole.Live(table).StartAsync
+		(async context =>
+			{
+				try
+				{
+					Show(await test(new SynchronousProgress<TResult>(Show)));
+				}
+				finally
+				{
+					table.Caption = null;
+					context.Refresh();
+				}
+
+				void Show(TResult result)
+				{
+					Fill(result);
+					context.Refresh();
+				}
+			}
+		);
+	}
+	catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+	{
+		AnsiConsole.MarkupLineInterpolated(CultureInfo.CurrentCulture, $"[yellow]{NatTypeTesterLanguage.Current.Cancelled}[/]");
+		// 128 + SIGINT, the exit code shells use for an interrupted command
+		return 130;
+	}
+
+	return 0;
+
+	void Fill(TResult result)
+	{
+		for (int index = 0; index < rows.Count; index++)
+		{
+			ResultRow<TResult> row = rows[index];
+			table.UpdateCell(index, 1, $"[{row.Color}]{row.Value(result)?.ToString()?.EscapeMarkup() ?? string.Empty}[/]");
+		}
+	}
 }
 
 StunTestInput BuildStunTestInput(ParseResult result)
@@ -193,4 +213,15 @@ StunTestInput BuildStunTestInput(ParseResult result)
 		},
 		SkipCertificateValidation = result.GetValue(skipCertOption)
 	};
+}
+
+internal sealed record ResultRow<TResult>(string Property, Func<TResult, object?> Value, string Color);
+
+// Progress<T> posts each report to the thread pool when there is no synchronization context, so reports could run concurrently and out of order
+internal sealed class SynchronousProgress<T>(Action<T> report) : IProgress<T>
+{
+	public void Report(T value)
+	{
+		report(value);
+	}
 }

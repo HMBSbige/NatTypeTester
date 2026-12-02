@@ -1,0 +1,20 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:NatTypeTester.ViewModels.Stun"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
+    mc:Ignorable="d"
+    d:DesignWidth="300"
+    x:Class="NatTypeTester.Views.Views.LocalEndPointField"
+    x:DataType="vm:StunTestViewModelBase"
+    d:DataContext="{x:Static design:DesignData.RFC5780}">
+
+    <ComboBox IsEditable="True"
+              ItemsSource="{Binding LocalEndPoints}"
+              DropDownOpened="OnDropDownOpened"
+              PlaceholderText="{Binding LocalEndPlaceholder, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+              Text="{Binding LocalEnd}" />
+</UserControl>

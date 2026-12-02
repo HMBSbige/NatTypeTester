@@ -3,144 +3,60 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:vm="clr-namespace:NatTypeTester.ViewModels;assembly=NatTypeTester.ViewModels"
-    xmlns:views="clr-namespace:NatTypeTester.Views.Views"
-    xmlns:localization="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:vm="using:NatTypeTester.ViewModels"
+    xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
     xmlns:ic="using:FluentIcons.Avalonia"
-    xmlns:designViewModels="clr-namespace:NatTypeTester.Views.DesignViewModels"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
     mc:Ignorable="d"
     d:DesignWidth="420" d:DesignHeight="535"
     x:Class="NatTypeTester.Views.Views.MainView"
     x:DataType="vm:MainWindowViewModel"
-    IsEnabled="{Binding SettingsViewModel.IsInitialized}"
-    Background="{DynamicResource SystemControlPageBackgroundChromeLowBrush}">
-    <Design.DataContext>
-        <designViewModels:DesignMainViewModel />
-    </Design.DataContext>
-
+    d:DataContext="{x:Static design:DesignData.Main}"
+    IsEnabled="{Binding Settings.IsInitialized}">
     <UserControl.Styles>
-        <Style Selector="ToggleButton#PaneToggleButton">
-            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-            <Setter Property="CornerRadius" Value="8" />
+        <Style Selector="TabControl.nav > TabItem">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
-        <Style Selector="ToggleButton#PaneToggleButton:pointerover">
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumLowBrush}" />
+        <!-- 只选标签页自己的图标，不波及页面内容里的图标 -->
+        <Style Selector="TabControl.nav > TabItem > ic|FluentIcon">
+            <Setter Property="FontSize" Value="20" />
         </Style>
-        <Style Selector="ToggleButton#PaneToggleButton:pressed">
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumBrush}" />
-        </Style>
-        <Style Selector="ListBox.nav-list">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-        <Style Selector="ListBox.nav-list ListBoxItem">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Margin" Value="2,1" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-        <Style Selector="ListBox.nav-list ListBoxItem:pointerover">
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumLowBrush}" />
-        </Style>
-        <Style Selector="ListBox.nav-list ListBoxItem:selected">
-            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumBrush}" />
-        </Style>
-        <Style Selector="ListBox.nav-list > ListBoxItem > Grid > TextBlock">
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="IsHitTestVisible" Value="False" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style Selector="ListBox.nav-list.open > ListBoxItem > Grid > TextBlock">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="IsHitTestVisible" Value="True" />
-        </Style>
-        <Style Selector="ListBox.nav-list > ListBoxItem > Grid > ic|FluentIcon">
-            <Setter Property="FontSize" Value="25" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+        <Style Selector="TabControl.nav > TabItem:selected > ic|FluentIcon">
+            <Setter Property="IconVariant" Value="Filled" />
         </Style>
     </UserControl.Styles>
 
-    <SplitView x:Name="NavSplitView"
-               DisplayMode="CompactOverlay"
-               IsPaneOpen="False"
-               OpenPaneLength="150"
-               CompactPaneLength="40"
-               PaneBackground="Transparent"
-               PanePlacement="Left">
-        <SplitView.Pane>
-            <Grid Background="Transparent" RowDefinitions="Auto,*">
-                <Border Grid.RowSpan="2"
-                        Background="{DynamicResource SystemControlPageBackgroundChromeLowBrush}"
-                        Opacity="0.88"
-                        IsHitTestVisible="False" />
-                <ToggleButton x:Name="PaneToggleButton" Grid.Row="0"
-                              Width="40" Height="36"
-                              IsChecked="{Binding #NavSplitView.IsPaneOpen}"
-                              Background="Transparent" BorderThickness="0"
-                              HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
-                    <ic:FluentIcon Icon="Navigation" IconVariant="Regular" />
-                </ToggleButton>
-                <ListBox x:Name="NavListBox" Grid.Row="1"
-                         Classes="nav-list"
-                         Classes.open="{Binding #NavSplitView.IsPaneOpen}"
-                         SelectedIndex="0"
-                         Margin="0,4,0,4">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <DockPanel LastChildFill="False" />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBoxItem DockPanel.Dock="Top">
-                        <Grid ColumnDefinitions="36,*">
-                            <ic:FluentIcon Grid.Column="0" Icon="NetworkCheck" IconVariant="Regular" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding RFC5780, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                        </Grid>
-                    </ListBoxItem>
-                    <ListBoxItem DockPanel.Dock="Top">
-                        <Grid ColumnDefinitions="36,*">
-                            <ic:FluentIcon Grid.Column="0" Icon="Globe" IconVariant="Color" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding RFC3489, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                        </Grid>
-                    </ListBoxItem>
-                    <ListBoxItem DockPanel.Dock="Bottom">
-                        <Grid ColumnDefinitions="36,*">
-                            <ic:FluentIcon Grid.Column="0" Icon="Settings" IconVariant="Color" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding Settings, Source={x:Static localization:NatTypeTesterLanguage.Current}}" />
-                        </Grid>
-                    </ListBoxItem>
-                </ListBox>
-            </Grid>
-        </SplitView.Pane>
-
-        <SplitView.Content>
-            <Grid Background="{DynamicResource SystemControlPageBackgroundAltHighBrush}">
-                <Carousel SelectedIndex="{Binding #NavListBox.SelectedIndex}">
-                    <Carousel.PageTransition>
-                        <CrossFade Duration="0:0:0.3" />
-                    </Carousel.PageTransition>
-                    <DockPanel>
-                        <views:StunServerCardView DockPanel.Dock="Top"
-                                                  DataContext="{Binding SettingsViewModel.StunServer}" />
-                        <views:RFC5780View DataContext="{Binding RFC5780ViewModel}" />
-                    </DockPanel>
-                    <DockPanel>
-                        <views:StunServerCardView DockPanel.Dock="Top"
-                                                  DataContext="{Binding SettingsViewModel.StunServer}" />
-                        <views:RFC3489View DataContext="{Binding RFC3489ViewModel}" />
-                    </DockPanel>
-                    <views:SettingsView DataContext="{Binding SettingsViewModel}" />
-                </Carousel>
-            </Grid>
-        </SplitView.Content>
-    </SplitView>
+    <!-- 页面里的样式按这里的宽度切换窄屏布局 -->
+    <TabControl Classes="nav" Container.Name="page" Container.Sizing="Width">
+        <!-- 三个页面平分整行，窄屏上也不用横向滚动 -->
+        <TabControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <WrapPanel ItemsAlignment="StretchAll" />
+            </ItemsPanelTemplate>
+        </TabControl.ItemsPanel>
+        <TabControl.PageTransition>
+            <CrossFade Duration="0:0:0.15" />
+        </TabControl.PageTransition>
+        <TabItem Header="{Binding RFC5780, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+            <TabItem.Icon>
+                <ic:FluentIcon Icon="NetworkCheck" />
+            </TabItem.Icon>
+            <views:RFC5780View DataContext="{Binding RFC5780}" />
+        </TabItem>
+        <TabItem Header="{Binding RFC3489, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+            <TabItem.Icon>
+                <ic:FluentIcon Icon="Globe" />
+            </TabItem.Icon>
+            <views:RFC3489View DataContext="{Binding RFC3489}" />
+        </TabItem>
+        <TabItem Header="{Binding Settings, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+            <TabItem.Icon>
+                <ic:FluentIcon Icon="Settings" />
+            </TabItem.Icon>
+            <views:SettingsView DataContext="{Binding Settings}" />
+        </TabItem>
+    </TabControl>
 
 </UserControl>

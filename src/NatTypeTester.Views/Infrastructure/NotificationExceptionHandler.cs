@@ -1,9 +1,10 @@
 using ReactiveUI.Primitives;
 using ReactiveUI.Primitives.Signals;
+using System.Diagnostics;
 
 namespace NatTypeTester.Views.Infrastructure;
 
-internal sealed class NotificationExceptionHandler(INotificationService notificationService, ILogger<NotificationExceptionHandler> logger) : IDisposable
+internal sealed class NotificationExceptionHandler(INotificationService notificationService) : IDisposable
 {
 	private IDisposable? _subscription;
 
@@ -21,15 +22,26 @@ internal sealed class NotificationExceptionHandler(INotificationService notifica
 		_subscription?.Dispose();
 	}
 
-	private void Handle(Exception exception)
+	// 超时不是用户取消：HttpClient 超时抛带着 TimeoutException 的 TaskCanceledException，连不上 STUN 代理时直接抛 TimeoutException
+	internal void Handle(Exception exception)
 	{
-		if (exception is OperationCanceledException)
+		switch (exception)
 		{
-			logger.LogTrace(exception, "The operation was canceled.");
-			return;
+			case TimeoutException or OperationCanceledException { InnerException: TimeoutException }:
+			{
+				notificationService.Show(NatTypeTesterLanguage.Current.Error, NatTypeTesterLanguage.Current.RequestTimedOut, AppNotificationType.Error);
+				break;
+			}
+			case OperationCanceledException:
+			{
+				break;
+			}
+			default:
+			{
+				Debug.WriteLine(exception);
+				notificationService.Show(NatTypeTesterLanguage.Current.Error, exception.Message, AppNotificationType.Error);
+				break;
+			}
 		}
-
-		logger.LogError(exception, "An unhandled exception occurred during a operation.");
-		notificationService.Show(NatTypeTesterLanguage.Current.Error, exception.Message, AppNotificationType.Error);
 	}
 }

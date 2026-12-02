@@ -1,89 +1,87 @@
 using STUN.Enums;
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 
 namespace STUN.Messages.StunAttributeValues;
 
 /// <summary>
+/// The value of MAPPED-ADDRESS and the other plain address attributes:
+/// RESPONSE-ADDRESS, SOURCE-ADDRESS, CHANGED-ADDRESS, REFLECTED-FROM and OTHER-ADDRESS.
 /// https://datatracker.ietf.org/doc/html/rfc5389#section-15.1
 /// </summary>
-public abstract class AddressStunAttributeValue : IStunAttributeValue
+public sealed class AddressStunAttributeValue : IStunAttributeValue
 {
-	/// <summary>
-	/// Gets or sets the IP address family (IPv4 or IPv6).
-	/// </summary>
-	public IpFamily Family { get; set; }
+	private const int HeaderLength = 4;
 
 	/// <summary>
-	/// Gets or sets the port number.
+	/// An IPv4 or IPv6 endpoint.
 	/// </summary>
-	public ushort Port { get; set; }
-
-	/// <summary>
-	/// Gets or sets the IP address.
-	/// </summary>
-	public IPAddress? Address { get; set; }
-
-	/// <summary>
-	/// Serializes this address attribute value into the specified buffer.
-	/// </summary>
-	/// <param name="buffer">The destination buffer.</param>
-	/// <returns>The number of bytes written.</returns>
-	public virtual int WriteTo(Span<byte> buffer)
+	/// <exception cref="ArgumentException">The endpoint is neither IPv4 nor IPv6.</exception>
+	public required IPEndPoint EndPoint
 	{
-		IPAddress address = Address ?? throw new InvalidOperationException(@"You should set Address info!");
-
-		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, 4 + 4, nameof(buffer));
-
-		buffer[0] = 0;
-		buffer[1] = (byte)Family;
-		BinaryPrimitives.WriteUInt16BigEndian(buffer.Slice(2), Port);
-		if (!address.TryWriteBytes(buffer.Slice(4), out int bytesWritten))
-		{
-			throw new ArgumentException(@"Buffer is too small.", nameof(buffer));
-		}
-
-		return 4 + bytesWritten;
+		get;
+		init => field = ValidateEndPoint(value);
 	}
 
-	/// <summary>
-	/// Attempts to parse an address attribute value from the specified buffer.
-	/// </summary>
-	/// <param name="buffer">The buffer containing the raw attribute value bytes.</param>
-	/// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
-	public virtual bool TryParse(ReadOnlySpan<byte> buffer)
+	/// <inheritdoc />
+	public int Length => GetLength(EndPoint);
+
+	/// <inheritdoc />
+	public int WriteTo(Span<byte> buffer)
 	{
-		if (buffer.Length < 4)
+		int length = Length;
+		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, length, nameof(buffer));
+
+		WriteHeader(buffer, EndPoint, (ushort)EndPoint.Port);
+		EndPoint.Address.TryWriteBytes(buffer.Slice(HeaderLength), out _);
+
+		return length;
+	}
+
+	internal static bool TryParse(ReadOnlySpan<byte> buffer, [NotNullWhen(true)] out AddressStunAttributeValue? value)
+	{
+		if (!HasValidFamilyAndLength(buffer))
 		{
+			value = null;
 			return false;
 		}
 
-		Family = (IpFamily)buffer[1];
-
-		if ((Family, buffer.Length) is not ((IpFamily.IPv4, 4 + 4) or (IpFamily.IPv6, 4 + 16)))
-		{
-			return false;
-		}
-
-		Port = BinaryPrimitives.ReadUInt16BigEndian(buffer.Slice(2));
-
-		Address = new IPAddress(buffer.Slice(4));
-
+		ushort port = BinaryPrimitives.ReadUInt16BigEndian(buffer.Slice(2));
+		value = new AddressStunAttributeValue { EndPoint = new IPEndPoint(new IPAddress(buffer.Slice(HeaderLength)), port) };
 		return true;
 	}
 
-	/// <summary>
-	/// Returns a string representation of the address and port in standard notation.
-	/// </summary>
-	/// <returns>The address and port formatted as <c>address:port</c> for IPv4 or <c>[address]:port</c> for IPv6.</returns>
-	public override string? ToString()
+	internal static IPEndPoint ValidateEndPoint(IPEndPoint endPoint)
 	{
-		return Address?.AddressFamily switch
+		ArgumentNullException.ThrowIfNull(endPoint);
+
+		if (endPoint.AddressFamily is not (AddressFamily.InterNetwork or AddressFamily.InterNetworkV6))
 		{
-			AddressFamily.InterNetwork => $@"{Address}:{Port}",
-			AddressFamily.InterNetworkV6 => $@"[{Address}]:{Port}",
-			_ => base.ToString()
-		};
+			throw new ArgumentException(@"Only IPv4 and IPv6 endpoints can be encoded.", nameof(endPoint));
+		}
+
+		return endPoint;
+	}
+
+	internal static int GetLength(IPEndPoint endPoint)
+	{
+		return HeaderLength + (endPoint.AddressFamily is AddressFamily.InterNetworkV6 ? 16 : 4);
+	}
+
+	internal static void WriteHeader(Span<byte> buffer, IPEndPoint endPoint, ushort port)
+	{
+		buffer[0] = 0;
+		buffer[1] = (byte)(endPoint.AddressFamily is AddressFamily.InterNetworkV6 ? IpFamily.IPv6 : IpFamily.IPv4);
+		BinaryPrimitives.WriteUInt16BigEndian(buffer.Slice(2), port);
+	}
+
+	/// <summary>
+	/// A value whose family is unknown or does not match its length is not a usable address (RFC 5389 §7.3.3).
+	/// </summary>
+	internal static bool HasValidFamilyAndLength(ReadOnlySpan<byte> buffer)
+	{
+		return buffer.Length >= HeaderLength && ((IpFamily)buffer[1], buffer.Length) is (IpFamily.IPv4, HeaderLength + 4) or (IpFamily.IPv6, HeaderLength + 16);
 	}
 }

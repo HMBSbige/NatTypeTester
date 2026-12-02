@@ -1,0 +1,34 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:NatTypeTester.ViewModels.Settings"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
+    mc:Ignorable="d"
+    d:DesignWidth="300"
+    x:Class="NatTypeTester.Views.Views.StunServerField"
+    x:DataType="vm:StunServerSettingsViewModel"
+    d:DataContext="{x:Static design:DesignData.StunServer}">
+
+    <DockPanel Classes="toolbar">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Classes="icon" Command="{Binding AddStunServerCommand}"
+                    ToolTip.Tip="{Binding AddStunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                    AutomationProperties.Name="{Binding AddStunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                <ic:FluentIcon Icon="Add" />
+            </Button>
+            <Button Classes="icon" Command="{Binding DeleteStunServerCommand}"
+                    ToolTip.Tip="{Binding DeleteStunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                    AutomationProperties.Name="{Binding DeleteStunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                <ic:FluentIcon Icon="Delete" />
+            </Button>
+        </StackPanel>
+        <ComboBox IsEditable="True"
+                  ItemsSource="{Binding StunServers}"
+                  Text="{Binding CurrentStunServer}"
+                  AutomationProperties.Name="{Binding StunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+    </DockPanel>
+</UserControl>

@@ -6,42 +6,29 @@ namespace STUN.Proxy;
 /// <summary>
 /// A UDP proxy that communicates directly without any intermediary.
 /// </summary>
-public class NoneUdpProxy : IUdpProxy
+public sealed class NoneUdpProxy : IUdpProxy
 {
+	private readonly Socket _socket;
+
 	/// <summary>
-	/// SIO_UDP_CONNRESET, i.e. _WSAIOW(IOC_VENDOR, 12)
+	/// Only supplies the address family to receive with.
 	/// </summary>
-	private const int SioUdpConnReset = -1744830452;
+	private readonly IPEndPoint _anyRemote;
 
-	/// <inheritdoc />
-	public Socket Client { get; }
+	private readonly int _localPort;
 
 	/// <summary>
-	/// Initializes a new instance of the <see cref="NoneUdpProxy"/> class bound to the specified local endpoint.
+	/// Binds a UDP socket to <paramref name="localEndPoint"/>.
 	/// </summary>
 	/// <remarks>
 	/// On Windows, the socket does not report ICMP port unreachable messages as <see cref="SocketError.ConnectionReset"/>,
 	/// so that a closed port looks like a peer that does not respond, as it does on other platforms.
 	/// </remarks>
-	/// <param name="localEndPoint">The local endpoint to bind the UDP socket to.</param>
 	public NoneUdpProxy(IPEndPoint localEndPoint)
 	{
-		Client = new Socket(localEndPoint.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
-
-		try
-		{
-			if (OperatingSystem.IsWindows())
-			{
-				Client.IOControl(SioUdpConnReset, [0, 0, 0, 0], null);
-			}
-
-			Client.Bind(localEndPoint);
-		}
-		catch
-		{
-			Client.Dispose();
-			throw;
-		}
+		_socket = Socket.BindUdp(localEndPoint);
+		_localPort = _socket.GetLocalEndPoint().Port;
+		_anyRemote = new IPEndPoint(localEndPoint.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
 	}
 
 	/// <inheritdoc />
@@ -57,29 +44,23 @@ public class NoneUdpProxy : IUdpProxy
 	}
 
 	/// <inheritdoc />
-	public ValueTask<SocketReceiveMessageFromResult> ReceiveMessageFromAsync(Memory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEndPoint, CancellationToken cancellationToken = default)
+	public async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		return Client.ReceiveMessageFromAsync(buffer, socketFlags, remoteEndPoint, cancellationToken);
+		await _socket.SendToAsync(datagram, SocketFlags.None, remote, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public ValueTask<int> SendToAsync(ReadOnlyMemory<byte> buffer, SocketFlags socketFlags, EndPoint remoteEP, CancellationToken cancellationToken = default)
+	public async ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
-		return Client.SendToAsync(buffer, socketFlags, remoteEP, cancellationToken);
+		// 绑定通配地址时，只有包信息能给出数据报到达的本地地址；.NET 没有返回包信息的 SocketAddress 重载
+		SocketReceiveMessageFromResult result = await _socket.ReceiveMessageFromAsync(buffer, SocketFlags.None, _anyRemote, cancellationToken);
+		return new UdpProxyReceiveResult(result.ReceivedBytes, (IPEndPoint)result.RemoteEndPoint, new IPEndPoint(result.PacketInformation.Address, _localPort));
 	}
 
 	/// <inheritdoc />
 	public ValueTask DisposeAsync()
 	{
-		Dispose();
-		GC.SuppressFinalize(this);
+		_socket.Dispose();
 		return default;
-	}
-
-	/// <inheritdoc />
-	public void Dispose()
-	{
-		Client.Dispose();
-		GC.SuppressFinalize(this);
 	}
 }

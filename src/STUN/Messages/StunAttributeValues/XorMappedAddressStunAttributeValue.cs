@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 
 namespace STUN.Messages.StunAttributeValues;
@@ -6,83 +7,82 @@ namespace STUN.Messages.StunAttributeValues;
 /// <summary>
 /// https://datatracker.ietf.org/doc/html/rfc5389#section-15.2
 /// </summary>
-public class XorMappedAddressStunAttributeValue : AddressStunAttributeValue
+public sealed class XorMappedAddressStunAttributeValue : IStunAttributeValue
 {
-	private readonly byte[] _magicCookieAndTransactionId;
+	private const int HeaderLength = 4;
+
+	// 魔数与事务 ID 拼成的 128 位大端整数：端口异或最高 16 位，IPv4 地址异或最高 32 位（魔数），IPv6 地址异或全部 128 位
+	private readonly UInt128 _mask;
 
 	/// <summary>
-	/// Initializes a new instance of the <see cref="XorMappedAddressStunAttributeValue"/> class
-	/// with the magic cookie and transaction ID used for XOR obfuscation.
+	/// Encodes <paramref name="endPoint"/> with <paramref name="magicCookieAndTransactionId"/>,
+	/// the 4-byte magic cookie followed by the 12-byte transaction ID of the message.
 	/// </summary>
-	/// <param name="magicCookieAndTransactionId">A 16-byte span containing the magic cookie (4 bytes) followed by the transaction ID (12 bytes).</param>
-	public XorMappedAddressStunAttributeValue(ReadOnlySpan<byte> magicCookieAndTransactionId)
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="magicCookieAndTransactionId"/> is not 16 bytes long.</exception>
+	/// <exception cref="ArgumentException"><paramref name="endPoint"/> is neither IPv4 nor IPv6.</exception>
+	public XorMappedAddressStunAttributeValue(IPEndPoint endPoint, ReadOnlySpan<byte> magicCookieAndTransactionId)
 	{
 		ArgumentOutOfRangeException.ThrowIfNotEqual(magicCookieAndTransactionId.Length, 16, nameof(magicCookieAndTransactionId));
-		_magicCookieAndTransactionId = magicCookieAndTransactionId.ToArray();
+
+		EndPoint = AddressStunAttributeValue.ValidateEndPoint(endPoint);
+		_mask = BinaryPrimitives.ReadUInt128BigEndian(magicCookieAndTransactionId);
 	}
 
-	/// <summary>
-	/// Serializes this XOR-MAPPED-ADDRESS attribute value into the specified buffer, applying XOR obfuscation to the port and address.
-	/// </summary>
-	/// <param name="buffer">The destination buffer.</param>
-	/// <returns>The number of bytes written.</returns>
-	public override int WriteTo(Span<byte> buffer)
+	private XorMappedAddressStunAttributeValue(IPEndPoint endPoint, UInt128 mask)
 	{
-		IPAddress address = Address ?? throw new InvalidOperationException(@"You should set Address info!");
-
-		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, 4 + 4, nameof(buffer));
-
-		buffer[0] = 0;
-		buffer[1] = (byte)Family;
-		BinaryPrimitives.WriteUInt16BigEndian(buffer.Slice(2), Xor(Port));
-		if (!Xor(address).TryWriteBytes(buffer.Slice(4), out int bytesWritten))
-		{
-			throw new ArgumentException(@"Buffer is too small.", nameof(buffer));
-		}
-
-		return 4 + bytesWritten;
+		EndPoint = endPoint;
+		_mask = mask;
 	}
 
-	/// <summary>
-	/// Attempts to parse an XOR-MAPPED-ADDRESS attribute value from the specified buffer, reversing the XOR obfuscation on the port and address.
-	/// </summary>
-	/// <param name="buffer">The buffer containing the raw attribute value bytes.</param>
-	/// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
-	public override bool TryParse(ReadOnlySpan<byte> buffer)
+	public IPEndPoint EndPoint { get; }
+
+	/// <inheritdoc />
+	public int Length => AddressStunAttributeValue.GetLength(EndPoint);
+
+	/// <inheritdoc />
+	public int WriteTo(Span<byte> buffer)
 	{
-		if (!base.TryParse(buffer))
+		int length = Length;
+		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, length, nameof(buffer));
+
+		AddressStunAttributeValue.WriteHeader(buffer, EndPoint, (ushort)(EndPoint.Port ^ (ushort)(_mask >> 112)));
+
+		Span<byte> address = buffer.Slice(HeaderLength, length - HeaderLength);
+		EndPoint.Address.TryWriteBytes(address, out _);
+		Xor(address, address, _mask);
+
+		return length;
+	}
+
+	internal static bool TryParse(ReadOnlySpan<byte> buffer, ReadOnlySpan<byte> magicCookieAndTransactionId, [NotNullWhen(true)] out XorMappedAddressStunAttributeValue? value)
+	{
+		if (!AddressStunAttributeValue.HasValidFamilyAndLength(buffer))
 		{
+			value = null;
 			return false;
 		}
 
-		IPAddress address = Address ?? throw new InvalidOperationException(@"Address is missing after parsing.");
+		UInt128 mask = BinaryPrimitives.ReadUInt128BigEndian(magicCookieAndTransactionId);
+		ushort port = (ushort)(BinaryPrimitives.ReadUInt16BigEndian(buffer.Slice(2)) ^ (ushort)(mask >> 112));
 
-		Port = Xor(Port);
+		ReadOnlySpan<byte> encoded = buffer.Slice(HeaderLength);
+		Span<byte> address = stackalloc byte[16];
+		address = address.Slice(0, encoded.Length);
+		Xor(encoded, address, mask);
 
-		Address = Xor(address);
-
+		value = new XorMappedAddressStunAttributeValue(new IPEndPoint(new IPAddress(address), port), mask);
 		return true;
 	}
 
-	private ushort Xor(ushort port)
+	private static void Xor(ReadOnlySpan<byte> source, Span<byte> destination, UInt128 mask)
 	{
-		ushort mask = BinaryPrimitives.ReadUInt16BigEndian(_magicCookieAndTransactionId);
-		return (ushort)(port ^ mask);
-	}
-
-	private IPAddress Xor(IPAddress address)
-	{
-		Span<byte> addressBytes = stackalloc byte[16];
-		if (!address.TryWriteBytes(addressBytes, out int bytesWritten))
+		if (source.Length is 4)
 		{
-			throw new InvalidOperationException(@"Unable to encode address.");
+			BinaryPrimitives.WriteUInt32BigEndian(destination, BinaryPrimitives.ReadUInt32BigEndian(source) ^ (uint)(mask >> 96));
 		}
-
-		for (int i = 0; i < bytesWritten; ++i)
+		else
 		{
-			addressBytes[i] ^= _magicCookieAndTransactionId[i];
+			BinaryPrimitives.WriteUInt128BigEndian(destination, BinaryPrimitives.ReadUInt128BigEndian(source) ^ mask);
 		}
-
-		return new IPAddress(addressBytes.Slice(0, bytesWritten));
 	}
 }

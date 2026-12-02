@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="..\NatTypeTester.Domain\NatTypeTester.Domain.csproj" />
-  </ItemGroup>
-</Project>

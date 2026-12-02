@@ -180,6 +180,7 @@ csharp_preserve_single_line_blocks = true
 csharp_preserve_single_line_statements = false
 
 dotnet_diagnostic.IDE0004.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning
 dotnet_diagnostic.IDE0051.severity = warning
 dotnet_diagnostic.IDE0052.severity = warning
 dotnet_diagnostic.IDE0080.severity = warning
@@ -191,6 +192,9 @@ dotnet_diagnostic.IDE0280.severity = warning
 dotnet_diagnostic.IDE0370.severity = warning
 dotnet_diagnostic.CA1849.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
+
+# 禁用 API 只管自己写的代码：本地化生成器在类型初始化时读当前界面区域性作初始语言，和 NatTypeTesterLanguage 的初始值一样
+dotnet_banned_api_analyzer.exclude_generated_code = true
 
 # 枚举 switch 已列全成员，仍提示没处理其他整数值
 dotnet_diagnostic.CS8524.severity = none
@@ -321,7 +325,3 @@ resharper_constant_expected_highlighting = none
 # TUnit 的 Assert.That 在 await 时运行委托，那时测试的 using 变量还没释放，这项检查在测试中都是误报
 [tests/**.cs]
 resharper_access_to_disposed_closure_highlighting = none
-
-# 不需要的 using 指令。命令行构建只在生成 XML 文档的项目中检查它，没生成文档的项目启用它会报 EnableGenerateDocumentationFile，所以只对 STUN 库启用
-[src/STUN/**.cs]
-dotnet_diagnostic.IDE0005.severity = warning

@@ -1,0 +1,5 @@
+// 这几层的文本可能在后台的异步流里生成。当前区域性存在异步流里，长时间运行的流和 Avalonia 调度器的回调都带着各自显式设置的值，切换语言后不会跟着变
+P:System.Globalization.CultureInfo.CurrentCulture;用 NatTypeTesterLanguage.FormatCulture
+P:System.Globalization.CultureInfo.CurrentUICulture;用 NatTypeTesterLanguage.UICulture
+P:System.Threading.Thread.CurrentCulture;用 NatTypeTesterLanguage.FormatCulture
+P:System.Threading.Thread.CurrentUICulture;用 NatTypeTesterLanguage.UICulture

@@ -1,74 +1,53 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace NatTypeTester.ViewModels;
 
 public abstract class ViewModelBase : ReactiveObject, IDisposable
 {
-	protected MultipleDisposable Disposables { get; } = new();
+	[SuppressMessage("Usage", "CA2213", Justification = "没有定时器和链接，不需要释放，释放后再次 Dispose 时 Cancel 会抛异常")]
+	private readonly CancellationTokenSource _lifetime = new();
 
-	protected void PersistToConfig<T>(IObservable<T> source, Action<AppConfig, T> updateAction)
+	protected MultipleDisposable Disposables { get; } = [];
+
+	protected void PersistSetting<T>(ISettingsAppService settings, IObservable<T> source, Func<AppSettingsDto, T, AppSettingsDto> update)
 	{
-		IAppConfigManager configManager = AppLocator.Current.GetRequiredService<IAppConfigManager>();
+		RunLatest(source.Skip(1).Unique(), (value, cancellationToken) => settings.UpdateAsync(current => update(current, value), cancellationToken));
+	}
 
+	protected void RunLatest<T>(IObservable<T> source, Func<T, CancellationToken, Task> action)
+	{
 		source
-			.Skip(1)
-			.Unique()
-			.Map
-			(value => HandleErrors
-				(
-					Signal.FromAsync
-					(async cancellationToken =>
-						{
-							await configManager.UpdateAsync(config => updateAction(config, value), cancellationToken);
-							return RxVoid.Default;
-						}
-					)
-				)
-			)
-			.SwitchTo()
+			.SwitchMap(value => Signal.FromAsync(cancellationToken => RunAsync(token => action(value, token), cancellationToken)))
 			.Subscribe()
 			.DisposeWith(Disposables);
 	}
 
 	protected void Forget(Func<CancellationToken, Task> taskFactory)
 	{
-		HandleErrors
-		(
-			Signal.FromAsync
-			(async cancellationToken =>
-				{
-					await taskFactory(cancellationToken);
-					return RxVoid.Default;
-				}
-			)
-		).Subscribe().DisposeWith(Disposables);
+		_ = RunAsync(taskFactory, _lifetime.Token);
 	}
 
-	protected static IDisposable PollState<T>(Func<T?> getState, Action<T> apply) where T : class
+	// 不是由自身取消引起的取消异常（例如请求超时）也交给全局处理
+	private static async Task<RxVoid> RunAsync(Func<CancellationToken, Task> taskFactory, CancellationToken cancellationToken)
 	{
-		return Signal.Every(TimeSpan.FromSeconds(0.1), RxSchedulers.TaskpoolScheduler)
-			.ObserveOn(RxSchedulers.MainThreadScheduler)
-			.Map(_ => getState())
-			.KeepNotNull()
-			.Subscribe(apply);
-	}
+		try
+		{
+			await taskFactory(cancellationToken);
+		}
+		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+		{
+		}
+		catch (Exception exception)
+		{
+			RxState.DefaultExceptionHandler.OnNext(exception);
+		}
 
-	private static IObservable<T> HandleErrors<T>(IObservable<T> source)
-	{
-		return source.Recover
-		(
-			static exception =>
-			{
-				if (exception is not OperationCanceledException)
-				{
-					RxState.DefaultExceptionHandler.OnNext(exception);
-				}
-
-				return Signal.None<T>();
-			}
-		);
+		return RxVoid.Default;
 	}
 
 	public virtual void Dispose()
 	{
+		_lifetime.Cancel();
 		Disposables.Dispose();
 		GC.SuppressFinalize(this);
 	}

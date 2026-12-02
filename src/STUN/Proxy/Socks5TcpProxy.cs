@@ -1,7 +1,4 @@
-using Socks5.Clients;
-using Socks5.Models;
-using System.Diagnostics.CodeAnalysis;
-using System.IO.Pipelines;
+using Socks5;
 using System.Net;
 
 namespace STUN.Proxy;
@@ -9,99 +6,40 @@ namespace STUN.Proxy;
 /// <summary>
 /// A TCP proxy that routes connections through a SOCKS5 proxy server.
 /// </summary>
-public class Socks5TcpProxy : ITcpProxy
+/// <param name="server">The SOCKS5 proxy server.</param>
+/// <param name="credential">The credential for username/password authentication, or <see langword="null"/> to offer no authentication only.</param>
+public sealed class Socks5TcpProxy(IPEndPoint server, Socks5Credential? credential = null) : ITcpProxy
 {
 	/// <inheritdoc />
-	public IPEndPoint? CurrentLocalEndPoint
+	/// <remarks>
+	/// <paramref name="local"/> is bound to the connection to the proxy server, so <see cref="TcpProxyConnection.LocalEndPoint"/> is its local endpoint.
+	/// </remarks>
+	public async ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		get
-		{
-			ObjectDisposedException.ThrowIf(IsDisposed, this);
-			return Socks5Client?.TcpClient.Client.LocalEndPoint as IPEndPoint;
-		}
-	}
-
-	/// <summary>
-	/// The SOCKS5 connection options.
-	/// </summary>
-	protected readonly Socks5CreateOption Socks5Options;
-
-	/// <summary>
-	/// The underlying SOCKS5 client used for proxied connections.
-	/// </summary>
-	[SuppressMessage("Usage", "CA2213", Justification = "Dispose 通过虚方法 CloseClient 释放此客户端。")]
-	protected Socks5Client? Socks5Client;
-
-	/// <summary>
-	/// Initializes a new instance of the <see cref="Socks5TcpProxy"/> class with the specified SOCKS5 options.
-	/// </summary>
-	/// <param name="socks5Options">The SOCKS5 connection options.</param>
-	public Socks5TcpProxy(Socks5CreateOption socks5Options)
-	{
-		ArgumentNullException.ThrowIfNull(socks5Options.Address, nameof(socks5Options.Address));
-
-		Socks5Options = socks5Options;
-	}
-
-	/// <inheritdoc />
-	public virtual async ValueTask<IDuplexPipe> ConnectAsync(IPEndPoint local, IPEndPoint dst, CancellationToken cancellationToken = default)
-	{
-		ObjectDisposedException.ThrowIf(IsDisposed, this);
-
-		await CloseAsync(cancellationToken);
-
-		Socks5Client = new Socks5Client(Socks5Options);
-
-		Socks5Client.TcpClient.Client.Bind(local);
-
-		await Socks5Client.ConnectAsync(dst.Address, (ushort)dst.Port, cancellationToken);
-
-		return Socks5Client.GetPipe();
-	}
-
-	/// <inheritdoc />
-	public ValueTask CloseAsync(CancellationToken cancellationToken = default)
-	{
-		ObjectDisposedException.ThrowIf(IsDisposed, this);
-
-		CloseClient();
-
-		return default;
-	}
-
-	/// <summary>
-	/// Closes the underlying SOCKS5 client and releases its resources.
-	/// </summary>
-	protected virtual void CloseClient()
-	{
-		if (Socks5Client is null)
-		{
-			return;
-		}
+		SocketPipe pipe = await SocketPipe.ConnectAsync(local, server, cancellationToken);
 
 		try
 		{
-			Socks5Client.TcpClient.Client.Close(0);
+			await Socks5Client.ConnectAsync(pipe, new Socks5Address(remote), credential, cancellationToken);
 		}
-		finally
+		catch (Socks5Exception ex) when (ex.Reply is Socks5Reply.ConnectionRefused)
 		{
-			Socks5Client.Dispose();
-			Socks5Client = default;
+			await pipe.DisposeAsync();
+			throw new StunServerRefusedException(@"The SOCKS5 proxy reported that the STUN server refused the connection.", ex);
 		}
+		catch
+		{
+			await pipe.DisposeAsync();
+			throw;
+		}
+
+		return pipe.ToConnection();
 	}
 
 	/// <summary>
-	/// Gets a value indicating whether this proxy has been disposed.
+	/// Does nothing, as each connection owns its socket.
 	/// </summary>
-	public bool IsDisposed { get; private set; }
-
-	/// <inheritdoc />
 	public void Dispose()
 	{
-		IsDisposed = true;
-
-		CloseClient();
-
-		GC.SuppressFinalize(this);
 	}
 }

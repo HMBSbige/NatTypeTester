@@ -1,12 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="HMBSbige.UpdateChecker" />
-    <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="NuGet.Versioning" />
     <PackageReference Include="ThisAssembly.AssemblyInfo" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NatTypeTester.Application.Contracts\NatTypeTester.Application.Contracts.csproj" />
     <ProjectReference Include="..\NatTypeTester.Domain\NatTypeTester.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NatTypeTester.Application.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="..\BannedSymbols.txt" />
+    <AdditionalFiles Include="..\BannedSymbols.Localization.txt" />
   </ItemGroup>
 </Project>

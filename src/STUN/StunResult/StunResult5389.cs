@@ -7,25 +7,22 @@ namespace STUN.StunResult;
 /// Represents the result of a STUN NAT behavior discovery test as defined in RFC 5389/5780.
 /// Includes mapping behavior, filtering behavior, and binding test outcomes.
 /// </summary>
-public record StunResult5389 : StunResult
+public sealed record StunResult5389 : StunResult
 {
 	/// <summary>
-	/// Gets or sets the alternate server endpoint (OTHER-ADDRESS) reported by the STUN server.
+	/// The alternate server endpoint (OTHER-ADDRESS) reported by the STUN server.
 	/// </summary>
-	public IPEndPoint? OtherEndPoint { get; set; }
+	public IPEndPoint? OtherEndPoint { get; init; }
+
+	public BindingTestResult BindingTestResult { get; init; } = BindingTestResult.Unknown;
 
 	/// <summary>
-	/// Gets or sets the result of the STUN binding test.
+	/// The NAT mapping behavior as defined in RFC 5780.
 	/// </summary>
-	public BindingTestResult BindingTestResult { get; set; } = BindingTestResult.Unknown;
+	public MappingBehavior MappingBehavior { get; init; } = MappingBehavior.Unknown;
 
 	/// <summary>
-	/// Gets or sets the discovered NAT mapping behavior as defined in RFC 5780.
+	/// The NAT filtering behavior as defined in RFC 5780.
 	/// </summary>
-	public MappingBehavior MappingBehavior { get; set; } = MappingBehavior.Unknown;
-
-	/// <summary>
-	/// Gets or sets the discovered NAT filtering behavior as defined in RFC 5780.
-	/// </summary>
-	public FilteringBehavior FilteringBehavior { get; set; } = FilteringBehavior.Unknown;
+	public FilteringBehavior FilteringBehavior { get; init; } = FilteringBehavior.Unknown;
 }

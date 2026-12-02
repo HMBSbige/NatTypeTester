@@ -7,6 +7,7 @@
     </Application.Resources>
 
     <Application.Styles>
-        <FluentTheme />
+        <Fluent2Theme />
+        <StyleInclude Source="avares://NatTypeTester.Views/Styles/AppStyles.axaml" />
     </Application.Styles>
 </Application>

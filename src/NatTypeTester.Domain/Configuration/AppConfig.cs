@@ -1,45 +1,37 @@
 namespace NatTypeTester.Domain.Configuration;
 
-public record AppConfig
+// 配置管理器发布的快照由读取方不加锁地共用，所以不可变，规范化也返回新实例
+public sealed record AppConfig
 {
-	public string? Language { get; set; }
+	public string? Language { get; init; }
 
-	public ProxyType ProxyType { get; set; }
+	public ProxyType ProxyType { get; init; }
 
-	public string? ProxyServer { get; set; }
+	public string? ProxyServer { get; init; }
 
-	public string? ProxyUser { get; set; }
+	public string? ProxyUser { get; init; }
 
-	public string? ProxyPassword { get; set; }
+	public string? ProxyPassword { get; init; }
 
-	public string? CurrentStunServer { get; set; }
+	public string? CurrentStunServer { get; init; }
 
-	public List<string> StunServers { get; set; } = [];
+	public IReadOnlyList<string> StunServers { get; init; } = [];
 
-	public string? StunServerListUri { get; set; }
+	public string? StunServerListUri { get; init; }
 
-	public bool AutoCheckUpdate { get; set; } = true;
+	public bool AutoCheckUpdate { get; init; } = ConfigurationConsts.DefaultAutoCheckUpdate;
 
-	public TimeSpan CheckUpdateInterval { get; set; } = TimeSpan.FromHours(1);
+	public TimeSpan CheckUpdateInterval { get; init; } = ConfigurationConsts.DefaultCheckUpdateInterval;
 
-	public bool IncludePreRelease { get; set; }
+	public bool IncludePreRelease { get; init; }
 
-	public DateTimeOffset? LastUpdateCheckTime { get; set; }
+	public DateTimeOffset? LastUpdateCheckTime { get; init; }
 
-	public bool SkipCertificateValidation { get; set; }
+	public bool SkipCertificateValidation { get; init; }
 
-	public static AppConfig CreateDefault()
+	public AppConfig Normalize()
 	{
-		AppConfig config = new();
-		config.ApplyDefaults();
-		return config;
-	}
-
-	public void ApplyDefaults()
-	{
-		if (StunServers is not { Count: > 0 })
-		{
-			StunServers = [.. ConfigurationConsts.DefaultStunServers];
-		}
+		// 手改的配置里 StunServers 可能是 null
+		return StunServers is { Count: > 0 } ? this : this with { StunServers = ConfigurationConsts.DefaultStunServers };
 	}
 }

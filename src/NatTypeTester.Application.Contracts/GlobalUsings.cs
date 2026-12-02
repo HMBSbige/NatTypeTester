@@ -1,4 +1,4 @@
-global using Microsoft.Extensions.DependencyInjection;
-global using NatTypeTester.Domain.Shared;
-global using STUN.Enums;
-global using STUN.StunResult;
+global using NatTypeTester.Application.Contracts.Network;
+global using NatTypeTester.Domain.Shared.Localization;
+global using NatTypeTester.Domain.Shared.Network;
+global using NatTypeTester.Domain.Shared.Stun;

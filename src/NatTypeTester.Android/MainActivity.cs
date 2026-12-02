@@ -21,29 +21,19 @@ public class AndroidApp(nint javaReference, JniHandleOwnership transfer) : Avalo
 {
 	protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
 	{
-		return base.CustomizeAppBuilder(builder)
+		builder = base.CustomizeAppBuilder(builder)
 			.UseNatTypeTesterApp()
-			.With(CreateFontManagerOptions())
-			.LogToTrace();
+			.With(CreateFontManagerOptions());
+#if DEBUG
+		builder = builder.LogToTrace();
+#endif
+		return builder;
 	}
 
 	private static FontManagerOptions CreateFontManagerOptions()
 	{
-		FontManagerOptions options = new();
-		List<FontFallback> fontFallbacks = [];
-
 		using SKTypeface? zhHans = SKFontManager.Default.MatchCharacter(string.Empty, ["zh-Hans"], '这');
 
-		if (zhHans is not null)
-		{
-			fontFallbacks.Add(new FontFallback { FontFamily = new FontFamily(zhHans.FamilyName) });
-		}
-
-		if (fontFallbacks.Count > 0)
-		{
-			options.FontFallbacks = fontFallbacks;
-		}
-
-		return options;
+		return zhHans is null ? new FontManagerOptions() : new FontManagerOptions { FontFallbacks = [new FontFallback { FontFamily = new FontFamily(zhHans.FamilyName) }] };
 	}
 }

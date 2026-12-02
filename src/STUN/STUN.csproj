@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>STUN client for NAT type discovery (RFC 3489, RFC 5389/8489, RFC 5780) over UDP, TCP, TLS and DTLS.</Description>
     <Copyright>Copyright © HMBSbige</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/HMBSbige/NatTypeTester</PackageProjectUrl>
@@ -12,13 +12,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="DTLS" />
     <PackageReference Include="Socks5" />
+    <PackageReference Include="TLS" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="STUN.Tests" />
+  </ItemGroup>
 
 </Project>

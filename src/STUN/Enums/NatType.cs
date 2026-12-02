@@ -12,7 +12,7 @@ public enum NatType
 	Unknown,
 
 	/// <summary>
-	/// Server is not unsupported for testing NAT type
+	/// Server is not supported for testing NAT type
 	/// </summary>
 	UnsupportedServer,
 

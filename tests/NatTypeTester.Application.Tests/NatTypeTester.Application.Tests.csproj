@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="TUnit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NatTypeTester.Application\NatTypeTester.Application.csproj" />
+    <ProjectReference Include="..\..\src\NatTypeTester.Infrastructure\NatTypeTester.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\NatTypeTester.ViewModels\NatTypeTester.ViewModels.csproj" />
+    <ProjectReference Include="..\..\src\NatTypeTester.Views\NatTypeTester.Views.csproj" />
+  </ItemGroup>
+
+</Project>

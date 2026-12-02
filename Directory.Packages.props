@@ -3,11 +3,12 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Avalonia.Android" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.1.6" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageVersion Include="Avalonia.Android" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
     <PackageVersion Include="ChsBuffer.Angle.Static" Version="2.1.27548.2" />
-    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.1.6.1" />
+    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.0.1" />
     <PackageVersion Include="ChsBuffer.SkiaSharp.Static" Version="4.157.0.3" />
     <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.345" />
     <PackageVersion Include="HarfBuzzSharp" Version="14.4.0.200" />
@@ -18,30 +19,25 @@
   <ItemGroup>
     <PackageVersion Include="ReactiveUI" Version="28.0.0" />
     <PackageVersion Include="ReactiveUI.Avalonia.Microsoft.Extensions.DependencyInjection" Version="12.1.9" />
-    <PackageVersion Include="Splat.Serilog" Version="22.0.1" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageVersion Include="Serilog" Version="4.4.0" />
-    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Async" Version="2.1.0" />
-    <PackageVersion Include="Serilog.Sinks.Debug" Version="3.0.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
   </ItemGroup>
   <ItemGroup>
-    <PackageVersion Include="DTLS" Version="0.5.1" />
     <PackageVersion Include="dotnetCampus.SourceLocalizations" Version="0.1.1-alpha.9" />
     <PackageVersion Include="DotNet.ReproducibleBuilds" Version="2.0.5" />
     <PackageVersion Include="HMBSbige.UpdateChecker" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="NuGet.Versioning" Version="8.0.0" />
-    <PackageVersion Include="Socks5" Version="1.1.0" />
+    <PackageVersion Include="Socks5" Version="2.0.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
     <PackageVersion Include="ThisAssembly.AssemblyInfo" Version="2.1.6" />
+    <PackageVersion Include="TLS" Version="0.6.2" />
   </ItemGroup>
   <ItemGroup>
-    <PackageVersion Include="TUnit" Version="1.87.12" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageVersion Include="TUnit" Version="1.90.2" />
   </ItemGroup>
 </Project>

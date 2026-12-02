@@ -5,8 +5,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="NatTypeTester.Application.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\NatTypeTester.Application.Contracts\NatTypeTester.Application.Contracts.csproj" />
-    <ProjectReference Include="..\NatTypeTester.Domain\NatTypeTester.Domain.csproj" />
   </ItemGroup>
 
 </Project>

@@ -5,31 +5,25 @@ namespace STUN.Client;
 /// <summary>
 /// Represents a STUN client implementing RFC 5389/5780 NAT behavior discovery tests.
 /// </summary>
-public interface IStunClient5389 : IStunClient
+/// <remarks>
+/// A request that gets no response in time counts as unanswered, while canceling a test throws <see cref="OperationCanceledException"/>.
+/// Failing to connect the proxy within the timeout throws <see cref="TimeoutException"/>.
+/// Each test reports its result to the given progress when it starts and after each response or timeout.
+/// </remarks>
+public interface IStunClient5389 : IAsyncDisposable
 {
 	/// <summary>
-	/// Gets the current state of the STUN discovery result.
+	/// Performs a full STUN query to discover NAT characteristics.
 	/// </summary>
-	StunResult5389 State { get; }
+	ValueTask<StunResult5389> QueryAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default);
 
 	/// <summary>
 	/// Performs a STUN binding test to determine the public endpoint.
 	/// </summary>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>The binding test result containing the mapped public endpoint.</returns>
-	ValueTask<StunResult5389> BindingTestAsync(CancellationToken cancellationToken = default);
+	ValueTask<StunResult5389> BindingTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default);
 
 	/// <summary>
 	/// Performs a NAT mapping behavior test as defined in RFC 5780.
 	/// </summary>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>A task that represents the asynchronous test operation.</returns>
-	ValueTask MappingBehaviorTestAsync(CancellationToken cancellationToken = default);
-
-	/// <summary>
-	/// Performs a NAT filtering behavior test as defined in RFC 5780.
-	/// </summary>
-	/// <param name="cancellationToken">A token to cancel the operation.</param>
-	/// <returns>A task that represents the asynchronous test operation.</returns>
-	ValueTask FilteringBehaviorTestAsync(CancellationToken cancellationToken = default);
+	ValueTask<StunResult5389> MappingBehaviorTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default);
 }

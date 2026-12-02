@@ -14,9 +14,9 @@
   <Folder Name="/src/">
     <Project Path="src/NatTypeTester.Application.Contracts/NatTypeTester.Application.Contracts.csproj" />
     <Project Path="src/NatTypeTester.Application/NatTypeTester.Application.csproj" />
-    <Project Path="src/NatTypeTester.Configuration/NatTypeTester.Configuration.csproj" />
     <Project Path="src/NatTypeTester.Domain.Shared/NatTypeTester.Domain.Shared.csproj" />
     <Project Path="src/NatTypeTester.Domain/NatTypeTester.Domain.csproj" />
+    <Project Path="src/NatTypeTester.Infrastructure/NatTypeTester.Infrastructure.csproj" />
     <Project Path="src/NatTypeTester.ViewModels/NatTypeTester.ViewModels.csproj" />
     <Project Path="src/NatTypeTester.Views/NatTypeTester.Views.csproj" />
   </Folder>
@@ -29,6 +29,7 @@
     <Project Path="src/STUN/STUN.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/UnitTest/UnitTest.csproj" />
+    <Project Path="tests/NatTypeTester.Application.Tests/NatTypeTester.Application.Tests.csproj" />
+    <Project Path="tests/STUN.Tests/STUN.Tests.csproj" />
   </Folder>
 </Solution>

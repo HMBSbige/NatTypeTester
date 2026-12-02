@@ -52,7 +52,9 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.NET_VERSION }}
-      - run: dotnet test --project tests/UnitTest/UnitTest.csproj -c Release
+      - run: dotnet test --project tests/STUN.Tests/STUN.Tests.csproj -c Release
+      - if: ${{ !cancelled() }}
+        run: dotnet test --project tests/NatTypeTester.Application.Tests/NatTypeTester.Application.Tests.csproj -c Release
 
       - name: Upload test reports
         if: ${{ !cancelled() }}
@@ -117,6 +119,7 @@ jobs:
           XZ_OPT: "-9"
         run: tar -cJf "$ARCHIVE_NAME.tar.xz" -C "$PUBLISH_DIR" .
 
+      # macOS 的 tar 不认 XZ_OPT，会静默按默认级别压缩
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: tar --options xz:compression-level=9 -cJf "$ARCHIVE_NAME.tar.xz" -C "$PUBLISH_DIR" .

@@ -3,6 +3,7 @@
     <PackageReference Include="dotnetCampus.SourceLocalizations" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\STUN\STUN.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="..\BannedSymbols.txt" />
   </ItemGroup>
 </Project>

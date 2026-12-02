@@ -1,57 +1,54 @@
 using STUN.Enums;
 using System.Buffers.Binary;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 
 namespace STUN.Messages.StunAttributeValues;
 
 /// <summary>
 /// https://datatracker.ietf.org/doc/html/rfc5389#section-15.9
 /// </summary>
-public class UnknownStunAttributeValue : IStunAttributeValue
+public sealed class UnknownStunAttributeValue : IStunAttributeValue
 {
 	/// <summary>
-	/// Gets the list of unrecognized attribute types reported by the server.
+	/// The attribute types the server did not understand.
 	/// </summary>
-	public List<AttributeType> Types { get; } = new();
+	public ImmutableArray<AttributeType> Types { get; init; } = [];
 
-	/// <summary>
-	/// Serializes this UNKNOWN-ATTRIBUTES value into the specified buffer.
-	/// </summary>
-	/// <param name="buffer">The destination buffer.</param>
-	/// <returns>The number of bytes written.</returns>
+	/// <inheritdoc />
+	public int Length => Types.Length * sizeof(ushort);
+
+	/// <inheritdoc />
 	public int WriteTo(Span<byte> buffer)
 	{
-		int size = Types.Count << 1;
-		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, size, nameof(buffer));
+		int length = Length;
+		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, length, nameof(buffer));
 
-		foreach (AttributeType attributeType in Types)
+		foreach (AttributeType type in Types)
 		{
-			BinaryPrimitives.WriteUInt16BigEndian(buffer, (ushort)attributeType);
+			BinaryPrimitives.WriteUInt16BigEndian(buffer, (ushort)type);
 			buffer = buffer.Slice(sizeof(ushort));
 		}
 
-		return size;
+		return length;
 	}
 
-	/// <summary>
-	/// Attempts to parse an UNKNOWN-ATTRIBUTES value from the specified buffer.
-	/// </summary>
-	/// <param name="buffer">The buffer containing the raw attribute value bytes.</param>
-	/// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
-	public bool TryParse(ReadOnlySpan<byte> buffer)
+	internal static bool TryParse(ReadOnlySpan<byte> buffer, [NotNullWhen(true)] out UnknownStunAttributeValue? value)
 	{
-		if (buffer.Length < 2 || (buffer.Length & 1) == 1)
+		if (buffer.IsEmpty || buffer.Length % sizeof(ushort) is not 0)
 		{
+			value = null;
 			return false;
 		}
 
-		Types.Clear();
-		while (!buffer.IsEmpty)
+		ImmutableArray<AttributeType>.Builder types = ImmutableArray.CreateBuilder<AttributeType>(buffer.Length / sizeof(ushort));
+
+		for (; !buffer.IsEmpty; buffer = buffer.Slice(sizeof(ushort)))
 		{
-			ushort type = BinaryPrimitives.ReadUInt16BigEndian(buffer);
-			Types.Add((AttributeType)type);
-			buffer = buffer.Slice(sizeof(ushort));
+			types.Add((AttributeType)BinaryPrimitives.ReadUInt16BigEndian(buffer));
 		}
 
+		value = new UnknownStunAttributeValue { Types = types.MoveToImmutable() };
 		return true;
 	}
 }

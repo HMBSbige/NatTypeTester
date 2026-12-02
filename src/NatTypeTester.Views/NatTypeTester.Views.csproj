@@ -8,19 +8,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" />
     <PackageReference Include="FluentIcons.Avalonia" />
     <PackageReference Include="ReactiveUI.Avalonia.Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="Serilog" />
-    <PackageReference Include="Serilog.Extensions.Logging" />
-    <PackageReference Include="Serilog.Sinks.Async" />
-    <PackageReference Include="Serilog.Sinks.Debug" />
-    <PackageReference Include="Splat.Serilog" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\NatTypeTester.Application\NatTypeTester.Application.csproj" />
-    <ProjectReference Include="..\NatTypeTester.Configuration\NatTypeTester.Configuration.csproj" />
+    <ProjectReference Include="..\NatTypeTester.Infrastructure\NatTypeTester.Infrastructure.csproj" />
     <ProjectReference Include="..\NatTypeTester.ViewModels\NatTypeTester.ViewModels.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NatTypeTester.Application.Tests" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,3 @@
-using STUN.Messages;
 using STUN.Proxy;
 using STUN.StunResult;
 using System.Net;
@@ -8,92 +7,46 @@ namespace STUN.Client;
 /// <summary>
 /// A UDP-based STUN client implementing the classic NAT type discovery algorithm defined in RFC 3489.
 /// </summary>
-public class StunClient3489 : IUdpStunClient, IAsyncDisposable
+/// <remarks>
+/// A request that gets no response within <see cref="ReceiveTimeout"/> counts as unanswered, while canceling a query throws <see cref="OperationCanceledException"/>.
+/// Failing to connect the proxy within the timeout throws <see cref="TimeoutException"/>.
+/// </remarks>
+/// <param name="server">The STUN server to test against.</param>
+/// <param name="proxy">The proxy to send through, which stays the caller's to dispose.</param>
+public sealed class StunClient3489(IPEndPoint server, IUdpProxy proxy) : IAsyncDisposable
 {
-	/// <inheritdoc />
-	public TimeSpan ReceiveTimeout { get; set; } = TimeSpan.FromSeconds(3);
-
-	private readonly IPEndPoint _remoteEndPoint;
-
-	private readonly IUdpProxy _proxy;
-	private readonly bool _ownedProxy;
+	private readonly bool _ownsProxy;
 
 	/// <summary>
-	/// Gets the classic STUN result containing the discovered NAT type and endpoints.
+	/// Creates a client that sends from <paramref name="local"/> through a socket it owns.
 	/// </summary>
-	public ClassicStunResult State { get; private set; } = new();
+	public StunClient3489(IPEndPoint server, IPEndPoint local) : this(server, new NoneUdpProxy(local))
+	{
+		_ownsProxy = true;
+	}
 
 	/// <summary>
-	/// Initializes a new instance of the <see cref="StunClient3489"/> class.
+	/// The time to wait for each response.
 	/// </summary>
-	/// <param name="server">The STUN server endpoint to query.</param>
-	/// <param name="local">The local endpoint to bind to.</param>
-	/// <param name="proxy">An optional UDP proxy for sending and receiving STUN messages.</param>
-	/// <param name="ownedProxy">Whether this client owns and should dispose the proxy.</param>
-	public StunClient3489(IPEndPoint server, IPEndPoint local, IUdpProxy? proxy = null, bool ownedProxy = true)
+	/// <remarks>
+	/// Connecting the proxy and sending each request are each limited to the same duration, timed separately,
+	/// which also bounds the handshake when the proxy is a <see cref="DtlsProxy"/>.
+	/// </remarks>
+	public TimeSpan ReceiveTimeout { get; init; } = TimeSpan.FromSeconds(3);
+
+	/// <summary>
+	/// Performs the RFC 3489 NAT type discovery, connecting the proxy first and closing it at the end.
+	/// <paramref name="progress"/> receives the result when the query starts and after each response or timeout.
+	/// </summary>
+	public ValueTask<ClassicStunResult> QueryAsync(IProgress<ClassicStunResult>? progress = null, CancellationToken cancellationToken = default)
 	{
-		_proxy = proxy ?? new NoneUdpProxy(local);
-		_ownedProxy = ownedProxy;
-
-		_remoteEndPoint = server;
-
-		State.LocalEndPoint = local;
+		Stun3489NatTypeDiscovery discovery = new(server);
+		return proxy.RunDiscoveryAsync(discovery, discovery.CreateQuery(), ReceiveTimeout, progress, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask ConnectProxyAsync(CancellationToken cancellationToken = default)
+	public ValueTask DisposeAsync()
 	{
-		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-		cts.CancelAfter(ReceiveTimeout);
-
-		await _proxy.ConnectAsync(cts.Token);
-	}
-
-	/// <inheritdoc />
-	public async ValueTask CloseProxyAsync(CancellationToken cancellationToken = default)
-	{
-		await _proxy.CloseAsync(cancellationToken);
-	}
-
-	/// <inheritdoc />
-	public async ValueTask QueryAsync(CancellationToken cancellationToken = default)
-	{
-		Stun3489NatTypeDiscovery session = new(_remoteEndPoint);
-		State = session.Result;
-		StunDiscoveryAction? action = session.CreateQuery();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-			State = session.Result;
-		}
-	}
-
-	private ValueTask<StunResponse?> RequestAsync(StunMessage5389 sendMessage, IPEndPoint remote, CancellationToken cancellationToken)
-	{
-		return _proxy.RequestAsync(sendMessage, remote, ReceiveTimeout, cancellationToken);
-	}
-
-	/// <inheritdoc />
-	public async ValueTask DisposeAsync()
-	{
-		if (_ownedProxy)
-		{
-			await _proxy.DisposeAsync();
-		}
-
-		GC.SuppressFinalize(this);
-	}
-
-	/// <inheritdoc />
-	public void Dispose()
-	{
-		if (_ownedProxy)
-		{
-			_proxy.Dispose();
-		}
-
-		GC.SuppressFinalize(this);
+		return _ownsProxy ? proxy.DisposeAsync() : default;
 	}
 }

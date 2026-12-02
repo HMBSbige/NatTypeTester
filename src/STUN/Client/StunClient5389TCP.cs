@@ -1,5 +1,3 @@
-using Socks5.Enums;
-using Socks5.Exceptions;
 using STUN.Enums;
 using STUN.Messages;
 using STUN.Proxy;
@@ -8,7 +6,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.IO.Pipelines;
 using System.Net;
-using System.Net.Sockets;
 
 namespace STUN.Client;
 
@@ -17,96 +14,60 @@ namespace STUN.Client;
 /// Filtering behavior tests are not supported over TCP.
 /// </summary>
 /// <remarks>
-/// A request to a STUN server that refuses the connection gets no response, as one to a closed UDP port does:
-/// either a direct connection, with or without TLS, is refused, or a SOCKS5 proxy replies that the server refused it.
+/// A request to a STUN server that refuses the connection, which the proxy reports as <see cref="StunServerRefusedException"/>,
+/// gets no response, as one to a closed UDP port does.
 /// Other connection failures, such as an unreachable proxy or a failed TLS handshake, are thrown.
+/// Without <paramref name="proxy"/>, the client connects directly from <paramref name="local"/>; a given proxy stays the caller's to dispose.
 /// </remarks>
-public class StunClient5389TCP : IStunClient5389
+public sealed class StunClient5389TCP(IPEndPoint server, IPEndPoint local, ITcpProxy? proxy = null) : IStunClient5389
 {
 	/// <summary>
-	/// Gets or sets the timeout duration for establishing TCP connections to the STUN server.
+	/// The time allowed to establish each connection, including any proxy or TLS handshake.
 	/// </summary>
-	public TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(3);
+	public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(3);
 
 	/// <summary>
-	/// Gets or sets the timeout duration for each STUN request once its TCP connection is established,
-	/// covering the time from sending the request until the response is received.
+	/// The time allowed for each request once its connection is established, from sending it until the response arrives.
 	/// </summary>
 	/// <remarks>
-	/// A request that times out is treated as having received no response.
-	/// Establishing the connection, including any proxy or TLS handshake, is limited separately by <see cref="ConnectTimeout"/>.
+	/// A request that times out counts as unanswered.
 	/// </remarks>
-	public TimeSpan ReceiveTimeout { get; set; } = TimeSpan.FromSeconds(3);
+	public TimeSpan ReceiveTimeout { get; init; } = TimeSpan.FromSeconds(3);
 
-	private readonly IPEndPoint _remoteEndPoint;
-	private IPEndPoint _lastLocalEndPoint;
+	private IPEndPoint _lastLocalEndPoint = local;
 
-	private readonly ITcpProxy _proxy;
-	private readonly bool _ownedProxy;
+	private readonly ITcpProxy _proxy = proxy ?? new DirectTcpProxy();
+	private readonly bool _ownsProxy = proxy is null;
 
 	/// <inheritdoc />
-	public StunResult5389 State { get; private set; } = new();
-
-	/// <summary>
-	/// Initializes a new instance of the <see cref="StunClient5389TCP"/> class.
-	/// </summary>
-	/// <param name="server">The STUN server endpoint to query.</param>
-	/// <param name="local">The local endpoint to bind to.</param>
-	/// <param name="proxy">An optional TCP proxy for connecting to the STUN server.</param>
-	/// <param name="ownedProxy">Whether this client owns and should dispose the proxy.</param>
-	public StunClient5389TCP(IPEndPoint server, IPEndPoint local, ITcpProxy? proxy = default, bool ownedProxy = true)
+	/// <remarks>
+	/// Over TCP, a query is the mapping behavior test, whose last report and result have <see cref="FilteringBehavior.None"/>.
+	/// </remarks>
+	public async ValueTask<StunResult5389> QueryAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
 	{
-		_proxy = proxy ?? new DirectTcpProxy();
-		_ownedProxy = ownedProxy;
-
-		_remoteEndPoint = server;
-
-		_lastLocalEndPoint = local;
-		State.LocalEndPoint = local;
+		StunResult5389 mapping = await MappingBehaviorTestAsync(progress, cancellationToken);
+		StunResult5389 result = mapping with { FilteringBehavior = FilteringBehavior.None };
+		progress?.Report(result);
+		return result;
 	}
 
 	/// <inheritdoc />
-	public async ValueTask QueryAsync(CancellationToken cancellationToken = default)
+	public ValueTask<StunResult5389> MappingBehaviorTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
 	{
-		await MappingBehaviorTestAsync(cancellationToken);
-		State.FilteringBehavior = FilteringBehavior.None;
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return RunAsync(discovery, discovery.CreateMappingBehaviorTest(), progress, cancellationToken);
 	}
 
 	/// <inheritdoc />
-	public async ValueTask MappingBehaviorTestAsync(CancellationToken cancellationToken = default)
+	public ValueTask<StunResult5389> BindingTestAsync(IProgress<StunResult5389>? progress = null, CancellationToken cancellationToken = default)
 	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		State = session.Result;
-		StunDiscoveryAction? action = session.CreateMappingBehaviorTest();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-			State = session.Result;
-		}
+		Stun5389NatBehaviorDiscovery discovery = new(server);
+		return RunAsync(discovery, discovery.CreateBindingTest(), progress, cancellationToken);
 	}
 
-	/// <inheritdoc />
-	/// <exception cref="NotSupportedException">Always thrown because filtering tests are only applicable to UDP.</exception>
-	public ValueTask FilteringBehaviorTestAsync(CancellationToken cancellationToken = default)
+	private ValueTask<StunResult5389> RunAsync(Stun5389NatBehaviorDiscovery discovery, StunDiscoveryAction action, IProgress<StunResult5389>? progress, CancellationToken cancellationToken)
 	{
-		throw new NotSupportedException(@"Filtering test applies only to UDP.");
-	}
-
-	/// <inheritdoc />
-	public async ValueTask<StunResult5389> BindingTestAsync(CancellationToken cancellationToken = default)
-	{
-		Stun5389NatBehaviorDiscovery session = new(_remoteEndPoint);
-		StunDiscoveryAction? action = session.CreateBindingTest();
-
-		while (action is not null)
-		{
-			StunResponse? response = await RequestAsync(action.Message, action.SendTo, cancellationToken);
-			action = session.GotResponse(response);
-		}
-
-		return session.Result;
+		return StunDiscoveryRunner.RunAsync(discovery, action, static (action, client, cancellationToken) => client.RequestAsync(action.Message, action.SendTo, cancellationToken), this, progress, cancellationToken);
 	}
 
 	private async ValueTask<StunResponse?> RequestAsync(StunMessage5389 sendMessage, IPEndPoint remote, CancellationToken cancellationToken)
@@ -115,102 +76,71 @@ public class StunClient5389TCP : IStunClient5389
 		{
 			using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 			cts.CancelAfter(ConnectTimeout);
-			IDuplexPipe pipe = await _proxy.ConnectAsync(_lastLocalEndPoint, remote, cts.Token);
+			await using TcpProxyConnection connection = await _proxy.ConnectAsync(_lastLocalEndPoint, remote, cts.Token);
 
-			try
+			// Calling CancelAfter again restarts the timer. Sending and the whole read loop share this one deadline,
+			// so incoming data that never parses cannot extend it
+			cts.CancelAfter(ReceiveTimeout);
+
+			PipeWriter output = connection.Transport.Output;
+			int length = sendMessage.WriteTo(output.GetSpan(sendMessage.Length));
+
+			output.Advance(length);
+			await output.FlushAsync(cts.Token);
+
+			if (await ReadPipeAsync(connection.Transport.Input, cts.Token) is { } message && message.IsSameTransaction(sendMessage))
 			{
-				// Calling CancelAfter again restarts the timer. Sending and the whole read loop share this one deadline,
-				// so incoming data that never parses cannot extend it
-				cts.CancelAfter(ReceiveTimeout);
-
-				int length = sendMessage.WriteTo(pipe.Output.GetSpan(sendMessage.Length));
-
-				pipe.Output.Advance(length);
-				await pipe.Output.FlushAsync(cts.Token);
-
-				StunMessage5389 message = new();
-				bool success = await ReadPipeAsync(message, pipe.Input, cts.Token);
-
-				if (success && message.IsSameTransaction(sendMessage) && _proxy.CurrentLocalEndPoint is { } local)
-				{
-					_lastLocalEndPoint = local;
-					return new StunResponse(message, remote, local);
-				}
-			}
-			finally
-			{
-				await _proxy.CloseAsync(cancellationToken);
+				_lastLocalEndPoint = connection.LocalEndPoint;
+				return new StunResponse(message, remote, connection.LocalEndPoint);
 			}
 		}
-		catch (OperationCanceledException ex)
+		catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
 		{
+			// Only a timeout counts as no response; a canceled test has no result, so the cancellation is thrown
 			Debug.WriteLine(ex);
 		}
-		catch (Exception ex) when (IsRefusedByServer(ex))
+		catch (StunServerRefusedException ex)
 		{
 			Debug.WriteLine(ex);
 		}
 
 		return default;
 
-		static async ValueTask<bool> ReadPipeAsync(StunMessage5389 message, PipeReader reader, CancellationToken cancellationToken)
+		static async ValueTask<StunMessage5389?> ReadPipeAsync(PipeReader reader, CancellationToken cancellationToken)
 		{
-			try
+			while (true)
 			{
-				while (true)
+				ReadResult result = await reader.ReadAsync(cancellationToken);
+				ReadOnlySequence<byte> buffer = result.Buffer;
+
+				try
 				{
-					cancellationToken.ThrowIfCancellationRequested();
-
-					ReadResult result = await reader.ReadAsync(cancellationToken);
-					ReadOnlySequence<byte> buffer = result.Buffer;
-
-					try
+					if (StunMessage5389.TryParse(ref buffer, out StunMessage5389? message))
 					{
-						if (message.TryParse(ref buffer))
-						{
-							return true;
-						}
-
-						if (result.IsCompleted)
-						{
-							break;
-						}
+						return message;
 					}
-					finally
+
+					if (result.IsCompleted)
 					{
-						reader.AdvanceTo(buffer.Start, buffer.End);
+						return null;
 					}
 				}
-
-				return false;
-			}
-			finally
-			{
-				await reader.CompleteAsync();
+				finally
+				{
+					reader.AdvanceTo(buffer.Start, buffer.End);
+				}
 			}
 		}
 	}
 
-	private bool IsRefusedByServer(Exception ex)
-	{
-		return ex switch
-		{
-			// Only a direct connection reaches the server itself; through SOCKS5, this is the proxy refusing
-			SocketException { SocketErrorCode: SocketError.ConnectionRefused } => _proxy is DirectTcpProxy,
-			// The SOCKS5 proxy reached the server, which refused the connection
-			Socks5ProtocolErrorException { Socks5Reply: Socks5Reply.ConnectionRefused } => true,
-			_ => false
-		};
-	}
-
 	/// <inheritdoc />
-	public void Dispose()
+	public ValueTask DisposeAsync()
 	{
-		if (_ownedProxy)
+		if (_ownsProxy)
 		{
 			_proxy.Dispose();
 		}
 
-		GC.SuppressFinalize(this);
+		return default;
 	}
 }

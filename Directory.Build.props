@@ -5,22 +5,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
+    <AnalysisMode>Recommended</AnalysisMode>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 命令行构建要生成文档文件才会报 IDE0005。不要求公开成员都写 XML 注释，所以不报 CS1591；写了 param 就要写全，只说明个别参数时在 summary 里用 paramref -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <UseArtifactsOutput>true</UseArtifactsOutput>
     <Authors>HMBSbige</Authors>
   </PropertyGroup>
 
-  <PropertyGroup>
+  <!-- 这里还读不到 IsTestProject -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
     <IsAotCompatible>true</IsAotCompatible>
-  </PropertyGroup>
-
-  <PropertyGroup>
-    <UseArtifactsOutput>true</UseArtifactsOutput>
-    <PublishSingleFile>true</PublishSingleFile>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <PublishTrimmed>true</PublishTrimmed>
-    <OptimizationPreference>Size</OptimizationPreference>
-    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -28,14 +25,8 @@
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
-  <Target Name="CleanPreviousPublish" BeforeTargets="PrepareForPublish" Condition="'$(AndroidApplication)' != 'true'">
+  <Target Name="CleanPreviousPublish" BeforeTargets="PrepareForPublish" Condition="'$(AndroidApplication)' != 'true' and $([MSBuild]::NormalizeDirectory('$(PublishDir)').StartsWith($([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'publish'))))">
     <RemoveDir Directories="$(PublishDir)" />
   </Target>
-
-  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
-    <DebuggerSupport>false</DebuggerSupport>
-    <DebugType>none</DebugType>
-    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
-  </PropertyGroup>
 
 </Project>

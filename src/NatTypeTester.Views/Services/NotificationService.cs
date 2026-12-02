@@ -1,6 +1,6 @@
 namespace NatTypeTester.Views.Services;
 
-internal sealed class NotificationService : INotificationService
+internal sealed class NotificationService(ApplicationShell shell) : INotificationService
 {
 	private (TopLevel TopLevel, WindowNotificationManager Manager)? _notificationManagerCache;
 
@@ -8,7 +8,7 @@ internal sealed class NotificationService : INotificationService
 	{
 		get
 		{
-			TopLevel? topLevel = TopLevelHelper.GetTopLevel();
+			TopLevel? topLevel = shell.TopLevel;
 
 			if (topLevel is null)
 			{
@@ -45,7 +45,7 @@ internal sealed class NotificationService : INotificationService
 			AppNotificationType.Success => NotificationType.Success,
 			AppNotificationType.Warning => NotificationType.Warning,
 			AppNotificationType.Error => NotificationType.Error,
-			_ => NotificationType.Information
+			AppNotificationType.Information => NotificationType.Information
 		};
 
 		NotificationManager?.Show(new Notification(title, message, notificationType));

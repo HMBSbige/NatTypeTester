@@ -10,22 +10,27 @@ Stun.Net | [![NuGet.org](https://img.shields.io/nuget/v/Stun.Net.svg?logo=nuget)
 ```mermaid
 flowchart TD
     Console["Console"] --> Application["Application"]
+    Console --> Infrastructure["Infrastructure"]
     Desktop["Desktop"] --> Views["Views"]
     Android["Android"] --> Views
 
     Views --> Application
-    Views --> Configuration["Configuration"]
+    Views --> Infrastructure
     Views --> ViewModels["ViewModels"]
 
     Application --> ApplicationContracts["Application.Contracts"]
     Application --> Domain["Domain"]
-    Configuration --> Domain
+    Infrastructure --> Domain
+    Infrastructure --> STUN["STUN"]
     ViewModels --> ApplicationContracts
-    ViewModels --> Domain
 
     ApplicationContracts --> DomainShared["Domain.Shared"]
     Domain --> DomainShared
 ```
+
+## Stun.Net
+
+See [src/STUN/README.md](src/STUN/README.md).
 
 ## RFC
 

@@ -1,7 +1,12 @@
 using STUN.Enums;
+using STUN.Messages.StunAttributeValues;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace STUN.Messages;
@@ -9,7 +14,7 @@ namespace STUN.Messages;
 /// <summary>
 /// https://datatracker.ietf.org/doc/html/rfc5389#section-6
 /// </summary>
-public class StunMessage5389
+public sealed class StunMessage5389
 {
 	#region Header
 
@@ -23,64 +28,98 @@ public class StunMessage5389
 	public const int HeaderLength = SizeOfMessageType + SizeOfLength + SizeOfMagicCookie + SizeOfTransactionId;
 
 	/// <summary>
-	/// Gets or sets the STUN message type indicating the request or response class and method.
+	/// The fixed magic cookie of RFC 5389 messages.
 	/// </summary>
-	public StunMessageType StunMessageType { get; set; }
+	public const uint MagicCookieValue = 0x2112A442;
+
+	// XOR-MAPPED-ADDRESS 按魔数和事务 ID 连成的 16 字节编解码，存成一块就不必在解析和比较时再拼接
+	private CookieAndTransactionId _cookieAndTransactionId;
 
 	/// <summary>
-	/// Gets or sets the magic cookie value, which is fixed at <c>0x2112A442</c> for RFC 5389.
+	/// The message class and method.
 	/// </summary>
-	public uint MagicCookie { get; set; }
+	public StunMessageType StunMessageType { get; init; } = StunMessageType.BindingRequest;
 
 	/// <summary>
-	/// Gets the 96-bit transaction ID that uniquely identifies a STUN transaction.
+	/// <see cref="MagicCookieValue"/> for RFC 5389 messages.
 	/// </summary>
-	public byte[] TransactionId { get; }
+	public uint MagicCookie
+	{
+		get => BinaryPrimitives.ReadUInt32BigEndian(_cookieAndTransactionId);
+		init => BinaryPrimitives.WriteUInt32BigEndian(_cookieAndTransactionId, value);
+	}
+
+	/// <summary>
+	/// The 96-bit transaction ID.
+	/// </summary>
+	/// <exception cref="ArgumentOutOfRangeException">The value being set is not 12 bytes long.</exception>
+	public ReadOnlySpan<byte> TransactionId
+	{
+		get => ((ReadOnlySpan<byte>)_cookieAndTransactionId).Slice(SizeOfMagicCookie);
+		init
+		{
+			ArgumentOutOfRangeException.ThrowIfNotEqual(value.Length, SizeOfTransactionId, nameof(TransactionId));
+			value.CopyTo(((Span<byte>)_cookieAndTransactionId).Slice(SizeOfMagicCookie));
+		}
+	}
 
 	#endregion
 
-	/// <summary>
-	/// Gets or sets the collection of STUN attributes contained in this message.
-	/// </summary>
-	public IEnumerable<StunAttribute> Attributes { get; set; }
+	public ImmutableArray<StunAttribute> Attributes { get; init => field = value.IsDefault ? [] : value; } = [];
 
 	/// <summary>
-	/// Gets the total byte length of all attributes in this message.
+	/// The byte length of all attributes, as carried in the header.
 	/// </summary>
-	public ushort MessageLength => (ushort)Attributes.Sum(x => x.RealLength);
+	public ushort MessageLength
+	{
+		get
+		{
+			int length = 0;
+
+			foreach (StunAttribute attribute in Attributes)
+			{
+				length += attribute.RealLength;
+			}
+
+			return (ushort)length;
+		}
+	}
 
 	/// <summary>
-	/// Gets the total byte length of this message including header and all attributes.
+	/// The byte length of the whole message including the header.
 	/// </summary>
 	public int Length => HeaderLength + MessageLength;
 
 	/// <summary>
-	/// Initializes a new <see cref="StunMessage5389"/> with a Binding Request type, the standard magic cookie, and a random transaction ID.
+	/// Creates a Binding Request with the RFC 5389 magic cookie and a random transaction ID.
 	/// </summary>
 	public StunMessage5389()
 	{
-		Attributes = Array.Empty<StunAttribute>();
-		StunMessageType = StunMessageType.BindingRequest;
-		MagicCookie = 0x2112A442;
-		TransactionId = new byte[SizeOfTransactionId];
-		RandomNumberGenerator.Fill(TransactionId);
+		Span<byte> cookieAndTransactionId = _cookieAndTransactionId;
+		BinaryPrimitives.WriteUInt32BigEndian(cookieAndTransactionId, MagicCookieValue);
+		RandomNumberGenerator.Fill(cookieAndTransactionId.Slice(SizeOfMagicCookie));
+	}
+
+	private StunMessage5389(StunMessageType type, ReadOnlySpan<byte> cookieAndTransactionId, ImmutableArray<StunAttribute> attributes)
+	{
+		StunMessageType = type;
+		cookieAndTransactionId.CopyTo(_cookieAndTransactionId);
+		Attributes = attributes;
 	}
 
 	/// <summary>
-	/// Serializes this STUN message into the specified buffer.
+	/// Writes the message to <paramref name="buffer"/> and returns <see cref="Length"/>.
 	/// </summary>
-	/// <param name="buffer">The destination buffer to write the message bytes into.</param>
-	/// <returns>The total number of bytes written.</returns>
+	/// <exception cref="ArgumentOutOfRangeException"><paramref name="buffer"/> is shorter than <see cref="Length"/>.</exception>
 	public int WriteTo(Span<byte> buffer)
 	{
 		ushort messageLength = MessageLength;
-		int length = Length;
+		int length = HeaderLength + messageLength;
 		ArgumentOutOfRangeException.ThrowIfLessThan(buffer.Length, length, nameof(buffer));
 
 		BinaryPrimitives.WriteUInt16BigEndian(buffer, (ushort)StunMessageType);
 		BinaryPrimitives.WriteUInt16BigEndian(buffer.Slice(SizeOfMessageType), messageLength);
-		BinaryPrimitives.WriteUInt32BigEndian(buffer.Slice(SizeOfMessageType + SizeOfLength), MagicCookie);
-		TransactionId.CopyTo(buffer.Slice(SizeOfMessageType + SizeOfLength + SizeOfMagicCookie));
+		((ReadOnlySpan<byte>)_cookieAndTransactionId).CopyTo(buffer.Slice(SizeOfMessageType + SizeOfLength));
 
 		buffer = buffer.Slice(HeaderLength);
 		foreach (StunAttribute attribute in Attributes)
@@ -93,113 +132,181 @@ public class StunMessage5389
 	}
 
 	/// <summary>
-	/// Attempts to parse a STUN message from the specified memory buffer.
+	/// Attempts to parse a STUN message that starts at the beginning of <paramref name="buffer"/>.
 	/// </summary>
-	/// <param name="buffer">The buffer containing the raw STUN message bytes.</param>
-	/// <returns><see langword="true"/> if the message was parsed successfully; otherwise, <see langword="false"/>.</returns>
-	public bool TryParse(ReadOnlyMemory<byte> buffer)
+	/// <remarks>
+	/// A message is rejected when its type is undefined or has either of the 2 most significant bits set (RFC 8489 §5),
+	/// when its length is not a multiple of 4 (RFC 5389 §6), or when its attributes and their padding
+	/// do not fit exactly within that length (RFC 5389 §15). Bytes after the message are ignored.
+	/// </remarks>
+	public static bool TryParse(ReadOnlySpan<byte> buffer, [NotNullWhen(true)] out StunMessage5389? message)
 	{
-		ReadOnlySequence<byte> sequence = new(buffer);
-		return TryParse(ref sequence);
+		if (buffer.Length < HeaderLength || !TryReadHeader(buffer, out StunMessageType type, out int length) || buffer.Length - HeaderLength < length)
+		{
+			message = null;
+			return false;
+		}
+
+		return TryParse(type, buffer.Slice(SizeOfMessageType + SizeOfLength, SizeOfMagicCookie + SizeOfTransactionId), buffer.Slice(HeaderLength, length), out message);
 	}
 
 	/// <summary>
-	/// Attempts to parse a STUN message from the specified byte sequence, advancing the sequence past the consumed bytes on success.
+	/// Attempts to parse a STUN message that starts at the beginning of <paramref name="sequence"/>,
+	/// advancing it past the message on success and leaving it unchanged on failure.
 	/// </summary>
 	/// <remarks>
-	/// A message whose length is not a multiple of 4 (RFC 5389 §6), or whose attributes and their padding
-	/// do not fit exactly within that length (RFC 5389 §15), is rejected. This message is left unchanged on failure.
+	/// Rejects the same messages as <see cref="TryParse(ReadOnlySpan{byte}, out StunMessage5389?)"/>.
 	/// </remarks>
-	/// <param name="sequence">The byte sequence to parse from. On success, it is advanced past the consumed bytes.</param>
-	/// <returns><see langword="true"/> if the message was parsed successfully; otherwise, <see langword="false"/>.</returns>
-	public bool TryParse(ref ReadOnlySequence<byte> sequence)
+	public static bool TryParse(ref ReadOnlySequence<byte> sequence, [NotNullWhen(true)] out StunMessage5389? message)
 	{
+		message = null;
+
 		if (sequence.Length < HeaderLength)
-		{
-			return false; // Check length
-		}
-
-		SequenceReader<byte> reader = new(sequence);
-
-		if (!reader.TryReadBigEndian(out short typeValue))
-		{
-			throw new UnreachableException();
-		}
-
-		StunMessageType type = (StunMessageType)(ushort)(typeValue & 0b0011_1111_1111_1111);
-
-		if (!Enum.IsDefined(type))
 		{
 			return false;
 		}
 
-		if (!reader.TryReadBigEndian(out short lengthValue))
+		scoped ReadOnlySpan<byte> header = sequence.FirstSpan;
+
+		if (header.Length < HeaderLength)
 		{
-			throw new UnreachableException();
+			Span<byte> copy = stackalloc byte[HeaderLength];
+			sequence.Slice(0, HeaderLength).CopyTo(copy);
+			header = copy;
 		}
 
-		ushort length = (ushort)lengthValue;
-
-		if (length % 4 is not 0 || sequence.Length - HeaderLength < length)
+		if (!TryReadHeader(header, out StunMessageType type, out int length) || sequence.Length - HeaderLength < length)
 		{
-			return false; // Check length
+			return false;
 		}
 
-		if (!reader.TryReadBigEndian(out int magicCookie))
+		ReadOnlySpan<byte> cookieAndTransactionId = header.Slice(SizeOfMessageType + SizeOfLength, SizeOfMagicCookie + SizeOfTransactionId);
+		ReadOnlySequence<byte> body = sequence.Slice(HeaderLength, length);
+		bool parsed;
+
+		if (body.IsSingleSegment)
 		{
-			throw new UnreachableException();
+			parsed = TryParse(type, cookieAndTransactionId, body.FirstSpan, out message);
 		}
-
-		reader.Advance(SizeOfTransactionId);
-
-		byte[] tempBuffer = ArrayPool<byte>.Shared.Rent(length + SizeOfMagicCookie + SizeOfTransactionId);
-		try
+		else
 		{
-			reader.UnreadSequence.Slice(0, length).CopyTo(tempBuffer);
-			reader.Advance(length);
-			sequence.Slice(SizeOfMessageType + SizeOfLength, SizeOfMagicCookie + SizeOfTransactionId).CopyTo(tempBuffer.AsSpan(length));
+			byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
 
-			List<StunAttribute> list = new();
-
-			Span<byte> attributeBuffer = tempBuffer.AsSpan(0, length);
-			ReadOnlySpan<byte> magicCookieAndTransactionId = tempBuffer.AsSpan(length, SizeOfMagicCookie + SizeOfTransactionId);
-
-			while (!attributeBuffer.IsEmpty)
+			try
 			{
-				StunAttribute attribute = new();
-				int offset = attribute.TryParse(attributeBuffer, magicCookieAndTransactionId);
-
-				if (offset <= 0)
-				{
-					return false;
-				}
-
-				list.Add(attribute);
-				attributeBuffer = attributeBuffer.Slice(offset);
+				body.CopyTo(buffer);
+				parsed = TryParse(type, cookieAndTransactionId, buffer.AsSpan(0, length), out message);
 			}
-
-			StunMessageType = type;
-			MagicCookie = (uint)magicCookie;
-			magicCookieAndTransactionId.Slice(SizeOfMagicCookie).CopyTo(TransactionId);
-			Attributes = list;
+			finally
+			{
+				ArrayPool<byte>.Shared.Return(buffer);
+			}
 		}
-		finally
+
+		if (parsed)
 		{
-			ArrayPool<byte>.Shared.Return(tempBuffer);
+			sequence = sequence.Slice(body.End);
 		}
 
-		sequence = reader.UnreadSequence;
-		return true;
+		return parsed;
 	}
 
 	/// <summary>
 	/// Determines whether this message belongs to the same STUN transaction as another message
 	/// by comparing their magic cookie and transaction ID.
 	/// </summary>
-	/// <param name="other">The other STUN message to compare with.</param>
-	/// <returns><see langword="true"/> if both messages share the same transaction; otherwise, <see langword="false"/>.</returns>
 	public bool IsSameTransaction(StunMessage5389 other)
 	{
-		return MagicCookie == other.MagicCookie && TransactionId.AsSpan().SequenceEqual(other.TransactionId);
+		return ((ReadOnlySpan<byte>)_cookieAndTransactionId).SequenceEqual(other._cookieAndTransactionId);
+	}
+
+	/// <summary>
+	/// Gets the endpoint of the MAPPED-ADDRESS attribute, or <see langword="null"/> if the attribute is absent or malformed.
+	/// </summary>
+	public IPEndPoint? GetMappedAddress()
+	{
+		return (FindFirst(AttributeType.MappedAddress) as AddressStunAttributeValue)?.EndPoint;
+	}
+
+	/// <summary>
+	/// Gets the endpoint of the CHANGED-ADDRESS attribute, or <see langword="null"/> if the attribute is absent or malformed.
+	/// </summary>
+	public IPEndPoint? GetChangedAddress()
+	{
+		return (FindFirst(AttributeType.ChangedAddress) as AddressStunAttributeValue)?.EndPoint;
+	}
+
+	/// <summary>
+	/// Gets the endpoint of the XOR-MAPPED-ADDRESS attribute, falling back to <see cref="GetMappedAddress"/> if it is absent or malformed.
+	/// Returns <see langword="null"/> if neither attribute is present and well-formed.
+	/// </summary>
+	public IPEndPoint? GetXorMappedAddress()
+	{
+		return (FindFirst(AttributeType.XorMappedAddress) as XorMappedAddressStunAttributeValue)?.EndPoint ?? GetMappedAddress();
+	}
+
+	/// <summary>
+	/// Gets the endpoint of the OTHER-ADDRESS attribute, falling back to <see cref="GetChangedAddress"/> if it is absent or malformed.
+	/// Returns <see langword="null"/> if neither attribute is present and well-formed.
+	/// </summary>
+	public IPEndPoint? GetOtherAddress()
+	{
+		return (FindFirst(AttributeType.OtherAddress) as AddressStunAttributeValue)?.EndPoint ?? GetChangedAddress();
+	}
+
+	private static bool TryReadHeader(ReadOnlySpan<byte> header, out StunMessageType type, out int length)
+	{
+		// 已定义的类型最高 2 位都是 0，所以 IsDefined 也拒绝了最高 2 位不为 0 的数据（RFC 8489 §5）
+		type = (StunMessageType)BinaryPrimitives.ReadUInt16BigEndian(header);
+		length = BinaryPrimitives.ReadUInt16BigEndian(header.Slice(SizeOfMessageType));
+		return Enum.IsDefined(type) && length % 4 is 0;
+	}
+
+	private static bool TryParse(StunMessageType type, ReadOnlySpan<byte> cookieAndTransactionId, ReadOnlySpan<byte> body, [NotNullWhen(true)] out StunMessage5389? message)
+	{
+		// 先校验分帧并计数，使失败时不分配，成功时按确切个数分配一次
+		int count = 0;
+
+		for (ReadOnlySpan<byte> remaining = body; !remaining.IsEmpty; ++count)
+		{
+			if (!StunAttribute.TryGetRealLength(remaining, out int realLength))
+			{
+				message = null;
+				return false;
+			}
+
+			remaining = remaining.Slice(realLength);
+		}
+
+		StunAttribute[] attributes = new StunAttribute[count];
+
+		for (int i = 0; i < attributes.Length; ++i)
+		{
+			attributes[i] = StunAttribute.Parse(body, cookieAndTransactionId, out int realLength);
+			body = body.Slice(realLength);
+		}
+
+		message = new StunMessage5389(type, cookieAndTransactionId, ImmutableCollectionsMarshal.AsImmutableArray(attributes));
+		return true;
+	}
+
+	// 同一类型只处理第一个属性（RFC 5389 §15）
+	private IStunAttributeValue? FindFirst(AttributeType type)
+	{
+		foreach (StunAttribute attribute in Attributes)
+		{
+			if (attribute.Type == type)
+			{
+				return attribute.Value;
+			}
+		}
+
+		return null;
+	}
+
+	[InlineArray(SizeOfMagicCookie + SizeOfTransactionId)]
+	private struct CookieAndTransactionId
+	{
+		private byte _element0;
 	}
 }

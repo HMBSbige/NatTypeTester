@@ -1,0 +1,460 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:ctl="using:NatTypeTester.Views.Controls"
+        xmlns:l="using:NatTypeTester.Domain.Shared.Localization">
+    <Styles.Resources>
+        <Thickness x:Key="PageMargin">16</Thickness>
+        <Thickness x:Key="RowPadding">16,8</Thickness>
+        <Thickness x:Key="NestedRowPadding">40,8,16,8</Thickness>
+        <Thickness x:Key="StatusIconMargin">0,0,6,0</Thickness>
+        <Thickness x:Key="SectionHeaderMargin">16,12,16,4</Thickness>
+        <Thickness x:Key="ActionBarPadding">16,12</Thickness>
+        <Thickness x:Key="BannerPadding">16,12</Thickness>
+        <Thickness x:Key="IconButtonPadding">6</Thickness>
+        <Thickness x:Key="SegmentedPadding">2</Thickness>
+        <Thickness x:Key="SegmentPadding">8,2</Thickness>
+        <x:Double x:Key="PageSpacing">16</x:Double>
+        <x:Double x:Key="FormSpacing">12</x:Double>
+        <x:Double x:Key="FieldSpacing">4</x:Double>
+        <x:Double x:Key="HeaderSpacing">2</x:Double>
+        <x:Double x:Key="ToolbarSpacing">8</x:Double>
+        <x:Double x:Key="RowMinHeight">32</x:Double>
+        <x:Double x:Key="CaptionFontSize">12</x:Double>
+        <x:Double x:Key="SectionFontSize">14</x:Double>
+        <x:Double x:Key="IconFontSize">16</x:Double>
+        <x:Double x:Key="BannerIconFontSize">18</x:Double>
+        <x:Double x:Key="ProgressRingSize">20</x:Double>
+        <x:Double x:Key="PrimaryActionMinWidth">120</x:Double>
+        <x:Double x:Key="SettingInputMinWidth">160</x:Double>
+        <x:Double x:Key="NumericInputWidth">96</x:Double>
+
+        <ControlTheme x:Key="SubtleButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="{DynamicResource ButtonThemeBorderThickness}" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter x:Name="PART_ContentPresenter"
+                                      Background="{TemplateBinding Background}"
+                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                      CornerRadius="{TemplateBinding CornerRadius}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Padding="{TemplateBinding Padding}"
+                                      RecognizesAccessKey="True"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            </Style>
+            <Style Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 分段选择：未选中的段透明，选中的段抬起一层并在底部画强调色短条 -->
+        <ControlTheme x:Key="SegmentedItem" TargetType="RadioButton">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="{StaticResource SegmentPadding}" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                          Background="{TemplateBinding Background}"
+                                          BorderBrush="{TemplateBinding BorderBrush}"
+                                          BorderThickness="{TemplateBinding BorderThickness}"
+                                          CornerRadius="{TemplateBinding CornerRadius}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Padding="{TemplateBinding Padding}"
+                                          RecognizesAccessKey="True"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <Border x:Name="PART_Indicator" Width="16" Height="3" CornerRadius="1.5" Margin="0,0,0,1"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom" IsVisible="False"
+                                Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+            <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource ControlElevationBorderBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Style>
+            <Style Selector="^:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#PART_Indicator">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+            </Style>
+            <Style Selector="^:disabled /template/ Border#PART_Indicator">
+                <Setter Property="Background" Value="{DynamicResource AccentFillColorDisabledBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 旋转角和起始角一个周期合计转过 360°，循环衔接处不跳 -->
+        <ControlTheme x:Key="ProgressRing" TargetType="ProgressBar">
+            <Setter Property="Foreground" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel>
+                        <!-- ProgressBar 要求模板里有这个部件，环形样式用不到 -->
+                        <Border x:Name="PART_Indicator" IsVisible="False" />
+                        <Viewbox>
+                            <Arc x:Name="Indicator" Width="32" Height="32" StrokeThickness="3.5" StrokeLineCap="Round"
+                                 Stroke="{TemplateBinding Foreground}" StartAngle="-90" SweepAngle="270" />
+                        </Viewbox>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:indeterminate /template/ Arc#Indicator">
+                <Style.Animations>
+                    <Animation Duration="0:0:1.6" IterationCount="Infinite">
+                        <KeyFrame Cue="0%">
+                            <Setter Property="RotateTransform.Angle" Value="0" />
+                        </KeyFrame>
+                        <KeyFrame Cue="100%">
+                            <Setter Property="RotateTransform.Angle" Value="150" />
+                        </KeyFrame>
+                    </Animation>
+                    <Animation Duration="0:0:1.6" IterationCount="Infinite" Easing="SineEaseInOut">
+                        <KeyFrame Cue="0%">
+                            <Setter Property="StartAngle" Value="-90" />
+                            <Setter Property="SweepAngle" Value="30" />
+                        </KeyFrame>
+                        <KeyFrame Cue="50%">
+                            <Setter Property="StartAngle" Value="-90" />
+                            <Setter Property="SweepAngle" Value="240" />
+                        </KeyFrame>
+                        <KeyFrame Cue="100%">
+                            <Setter Property="StartAngle" Value="120" />
+                            <Setter Property="SweepAngle" Value="30" />
+                        </KeyFrame>
+                    </Animation>
+                </Style.Animations>
+            </Style>
+        </ControlTheme>
+
+        <!-- 标题列在同一张卡片里共享宽度，各行的输入框左缘对齐 -->
+        <ControlTheme x:Key="{x:Type ctl:FormRow}" TargetType="ctl:FormRow">
+            <Setter Property="Padding" Value="{StaticResource RowPadding}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid x:Name="PART_Layout" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource FormSpacing}" MinHeight="{StaticResource RowMinHeight}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="RowHeader" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="PART_Header" Text="{TemplateBinding Header}" VerticalAlignment="Center" />
+                            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Row="0" Grid.Column="1"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:disabled /template/ TextBlock#PART_Header">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 标题放在值的上方，最长的行为名称在窄屏上也不用断词；结论只用图标和语义色区分，文字保持正文色，未测试时显示占位符 -->
+        <ControlTheme x:Key="{x:Type ctl:ResultRow}" TargetType="ctl:ResultRow">
+            <Setter Property="Padding" Value="{StaticResource RowPadding}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource FormSpacing}" RowSpacing="{StaticResource HeaderSpacing}">
+                            <TextBlock x:Name="PART_Header" Classes="caption" Text="{TemplateBinding Header}" />
+                            <DockPanel Grid.Row="1" Grid.Column="0">
+                                <ic:FluentIcon x:Name="PART_StatusIcon" IconVariant="Filled" IsVisible="False"
+                                               FontSize="{StaticResource IconFontSize}" Margin="{StaticResource StatusIconMargin}" VerticalAlignment="Center" />
+                                <SelectableTextBlock x:Name="PART_Value" Text="{TemplateBinding ValueText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                     AutomationProperties.LabeledBy="{Binding #PART_Header}" />
+                            </DockPanel>
+                            <Button Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Classes="icon"
+                                    Command="{TemplateBinding Command}" CommandParameter="{TemplateBinding CommandParameter}"
+                                    ToolTip.Tip="{TemplateBinding CommandName}" AutomationProperties.Name="{TemplateBinding CommandName}"
+                                    IsVisible="{TemplateBinding Command, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <ic:FluentIcon Icon="PlayCircle" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:untested /template/ SelectableTextBlock#PART_Value">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            </Style>
+            <Style Selector="^:success /template/ ic|FluentIcon#PART_StatusIcon">
+                <Setter Property="IsVisible" Value="True" />
+                <Setter Property="Icon" Value="CheckmarkCircle" />
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+            </Style>
+            <Style Selector="^:caution /template/ ic|FluentIcon#PART_StatusIcon">
+                <Setter Property="IsVisible" Value="True" />
+                <Setter Property="Icon" Value="Warning" />
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+            </Style>
+            <Style Selector="^:critical /template/ ic|FluentIcon#PART_StatusIcon">
+                <Setter Property="IsVisible" Value="True" />
+                <Setter Property="Icon" Value="DismissCircle" />
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="{x:Type ctl:SettingRow}" TargetType="ctl:SettingRow">
+            <Setter Property="Padding" Value="{StaticResource RowPadding}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Padding="{TemplateBinding Padding}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Grid x:Name="PART_Layout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource FormSpacing}" MinHeight="{StaticResource RowMinHeight}">
+                            <TextBlock x:Name="PART_Header" Text="{TemplateBinding Header}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                       IsVisible="{TemplateBinding Header, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^.stacked /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+            </Style>
+            <Style Selector="^.stacked:labeled /template/ Grid#PART_Layout">
+                <Setter Property="RowSpacing" Value="{StaticResource FieldSpacing}" />
+            </Style>
+            <Style Selector="^.nested">
+                <Setter Property="Padding" Value="{StaticResource NestedRowPadding}" />
+            </Style>
+            <Style Selector="^:disabled /template/ TextBlock#PART_Header">
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+            </Style>
+        </ControlTheme>
+
+        <!-- 底部操作栏独占一行，不压在滚动内容上；测试中把开始按钮换成进度和取消 -->
+        <ControlTheme x:Key="{x:Type ctl:TestActionBar}" TargetType="ctl:TestActionBar">
+            <Setter Property="Padding" Value="{StaticResource ActionBarPadding}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <Panel>
+                            <Button Classes="accent" HorizontalAlignment="Right" HorizontalContentAlignment="Center"
+                                    MinWidth="{StaticResource PrimaryActionMinWidth}" Command="{TemplateBinding Command}" CommandParameter="{TemplateBinding CommandParameter}"
+                                    IsVisible="{Binding !IsTesting, RelativeSource={RelativeSource TemplatedParent}}">
+                                <StackPanel Classes="iconText">
+                                    <ic:FluentIcon Icon="Play" />
+                                    <TextBlock Text="{Binding Test, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                                </StackPanel>
+                            </Button>
+                            <DockPanel HorizontalSpacing="{StaticResource FormSpacing}" IsVisible="{TemplateBinding IsTesting}">
+                                <Button DockPanel.Dock="Right" Command="{TemplateBinding CancelCommand}">
+                                    <StackPanel Classes="iconText">
+                                        <ic:FluentIcon Icon="Dismiss" />
+                                        <TextBlock Text="{Binding Cancel, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Classes="iconText">
+                                    <ProgressBar Theme="{StaticResource ProgressRing}" IsIndeterminate="{TemplateBinding IsTesting}"
+                                                 Width="{StaticResource ProgressRingSize}" Height="{StaticResource ProgressRingSize}" />
+                                    <TextBlock Text="{Binding Testing, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Panel>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+    </Styles.Resources>
+
+    <Style Selector="StackPanel.page">
+        <Setter Property="Margin" Value="{StaticResource PageMargin}" />
+        <Setter Property="Spacing" Value="{StaticResource PageSpacing}" />
+    </Style>
+    <Style Selector="StackPanel.form">
+        <Setter Property="Spacing" Value="{StaticResource FormSpacing}" />
+    </Style>
+    <Style Selector="StackPanel.field">
+        <Setter Property="Spacing" Value="{StaticResource FieldSpacing}" />
+    </Style>
+    <Style Selector="DockPanel.toolbar">
+        <Setter Property="HorizontalSpacing" Value="{StaticResource ToolbarSpacing}" />
+    </Style>
+    <Style Selector="WrapPanel.toolbar">
+        <Setter Property="ItemSpacing" Value="{StaticResource ToolbarSpacing}" />
+        <Setter Property="LineSpacing" Value="{StaticResource ToolbarSpacing}" />
+    </Style>
+    <!-- 字段的第一个子元素是标签，读屏时随输入控件一起读出 -->
+    <Style Selector="StackPanel.field > TextBox, StackPanel.field > ComboBox">
+        <Setter Property="AutomationProperties.LabeledBy" Value="{Binding $parent[StackPanel].Children[0]}" />
+    </Style>
+
+    <!-- 卡片里是一行行带分隔线的条目，卡片本身不留内边距；同一张卡片里的标题列对齐 -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+    </Style>
+    <Style Selector="Border.card > StackPanel">
+        <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+    </Style>
+    <Style Selector="Border.card > StackPanel > :is(TemplatedControl):nth-child(1)">
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="TextBlock.section">
+        <Setter Property="Margin" Value="{StaticResource SectionHeaderMargin}" />
+        <Setter Property="FontSize" Value="{StaticResource SectionFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+        <Setter Property="FontSize" Value="{StaticResource CaptionFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+    </Style>
+
+    <!-- 行里的输入控件撑满内容列，读屏名称取行标题 -->
+    <Style Selector="ctl|FormRow ComboBox, ctl|SettingRow ComboBox">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="ctl|FormRow ComboBox, ctl|FormRow Border.segmented">
+        <Setter Property="AutomationProperties.Name" Value="{Binding $parent[ctl:FormRow].Header}" />
+    </Style>
+    <Style Selector="ctl|SettingRow ComboBox, ctl|SettingRow NumericUpDown, ctl|SettingRow ToggleSwitch">
+        <Setter Property="AutomationProperties.Name" Value="{Binding $parent[ctl:SettingRow].Header}" />
+    </Style>
+    <Style Selector="ctl|SettingRow ComboBox">
+        <Setter Property="MinWidth" Value="{StaticResource SettingInputMinWidth}" />
+    </Style>
+    <Style Selector="ctl|SettingRow NumericUpDown">
+        <Setter Property="Width" Value="{StaticResource NumericInputWidth}" />
+    </Style>
+    <Style Selector="ctl|SettingRow">
+        <Style.Resources>
+            <x:Double x:Key="ToggleSwitchThemeMinWidth">0</x:Double>
+            <GridLength x:Key="ToggleSwitchPreContentMargin">0</GridLength>
+            <GridLength x:Key="ToggleSwitchPostContentMargin">0</GridLength>
+        </Style.Resources>
+    </Style>
+    <!-- 模板在开关和文字之间固定留 12 像素，没有文字时用负边距让开关贴齐右边 -->
+    <Style Selector="ctl|SettingRow ToggleSwitch">
+        <Setter Property="OnContent" Value="{x:Null}" />
+        <Setter Property="OffContent" Value="{x:Null}" />
+        <Setter Property="Margin" Value="0,0,-12,0" />
+    </Style>
+    <!-- 主题禁用可编辑下拉框时没有把占位文字一起变灰 -->
+    <Style Selector="ComboBox:disabled /template/ TextBox#PART_EditableTextBox">
+        <Setter Property="PlaceholderForeground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+    </Style>
+    <Style Selector="NumericUpDown /template/ TextBox#PART_TextBox">
+        <Setter Property="AutomationProperties.Name" Value="{Binding $parent[NumericUpDown].(AutomationProperties.Name)}" />
+    </Style>
+
+    <!-- 窄屏（手机竖屏）上标题放到输入控件上方，输入控件占满整行 -->
+    <ContainerQuery Name="page" Query="max-width:400">
+        <Style Selector="ctl|FormRow /template/ Grid#PART_Layout">
+            <Setter Property="ColumnSpacing" Value="0" />
+            <Setter Property="RowSpacing" Value="{StaticResource FieldSpacing}" />
+        </Style>
+        <Style Selector="ctl|FormRow /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Grid.Row" Value="1" />
+            <Setter Property="Grid.Column" Value="0" />
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+        </Style>
+    </ContainerQuery>
+
+    <Style Selector="Border.segmented">
+        <Setter Property="AutomationProperties.ControlTypeOverride" Value="Group" />
+        <Setter Property="Background" Value="{DynamicResource ControlAltFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource SegmentedPadding}" />
+        <Setter Property="MinHeight" Value="{StaticResource RowMinHeight}" />
+    </Style>
+    <Style Selector="Border.segmented > UniformGrid">
+        <Setter Property="Rows" Value="1" />
+    </Style>
+    <Style Selector="Border.segmented RadioButton">
+        <Setter Property="Theme" Value="{StaticResource SegmentedItem}" />
+    </Style>
+
+    <Style Selector="Border.warningBanner">
+        <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource BannerPadding}" />
+    </Style>
+    <Style Selector="Border.warningBanner > DockPanel">
+        <Setter Property="HorizontalSpacing" Value="{StaticResource FormSpacing}" />
+    </Style>
+    <Style Selector="Border.warningBanner > DockPanel > ic|FluentIcon">
+        <Setter Property="IconVariant" Value="Filled" />
+        <Setter Property="FontSize" Value="{StaticResource BannerIconFontSize}" />
+        <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+
+    <Style Selector="StackPanel.iconText">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="{StaticResource ToolbarSpacing}" />
+    </Style>
+    <Style Selector="StackPanel.iconText > TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="StackPanel.iconText > ic|FluentIcon, :is(Button) > ic|FluentIcon">
+        <Setter Property="FontSize" Value="{StaticResource IconFontSize}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- 行内的单项操作只放图标，用透明按钮，免得和主操作抢视线 -->
+    <Style Selector="Button.icon">
+        <Setter Property="Theme" Value="{StaticResource SubtleButton}" />
+        <Setter Property="Padding" Value="{StaticResource IconButtonPadding}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+</Styles>
