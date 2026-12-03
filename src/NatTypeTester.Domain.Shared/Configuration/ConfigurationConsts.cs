@@ -6,7 +6,7 @@ public static class ConfigurationConsts
 
 	public const bool DefaultAutoCheckUpdate = true;
 
-	public static readonly TimeSpan DefaultCheckUpdateInterval = TimeSpan.FromHours(1);
+	public static readonly TimeSpan DefaultCheckUpdateInterval = TimeSpan.FromHours(24);
 
 	// 不加 DoNotVerify 时，Linux 上还没有 ~/.config 会返回空串，配置会写到当前目录
 	public static string ConfigDirectory { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), AppConsts.Name);
