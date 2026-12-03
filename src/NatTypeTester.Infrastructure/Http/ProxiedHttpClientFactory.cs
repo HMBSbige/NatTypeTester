@@ -17,6 +17,6 @@ internal sealed class ProxiedHttpClientFactory(IHttpClientFactory httpClientFact
 			webProxy.Credentials = new NetworkCredential(proxy.UserName, proxy.Password);
 		}
 
-		return new HttpClient(new SocketsHttpHandler { Proxy = webProxy });
+		return new HttpClient(new SocketsHttpHandler { Proxy = webProxy, AutomaticDecompression = DecompressionMethods.All });
 	}
 }
