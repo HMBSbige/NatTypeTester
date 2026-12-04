@@ -26,7 +26,7 @@
   <ItemGroup>
     <PackageVersion Include="dotnetCampus.SourceLocalizations" Version="0.1.1-alpha.9" />
     <PackageVersion Include="DotNet.ReproducibleBuilds" Version="2.0.5" />
-    <PackageVersion Include="HMBSbige.UpdateChecker" Version="11.0.0" />
+    <PackageVersion Include="HMBSbige.UpdateChecker" Version="12.0.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="MinVer" Version="8.0.0" />
     <PackageVersion Include="NuGet.Versioning" Version="8.0.0" />

@@ -2,7 +2,6 @@
   <ItemGroup>
     <PackageReference Include="HMBSbige.UpdateChecker" />
     <PackageReference Include="Microsoft.Extensions.Http" />
-    <PackageReference Include="NuGet.Versioning" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\NatTypeTester.Domain\NatTypeTester.Domain.csproj" />
