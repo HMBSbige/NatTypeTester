@@ -3,18 +3,18 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Avalonia.Android" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Headless" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Android" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.1" />
     <PackageVersion Include="ChsBuffer.Angle.Static" Version="2.1.27548.2" />
-    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.0.1" />
-    <PackageVersion Include="ChsBuffer.SkiaSharp.Static" Version="4.157.0.3" />
+    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.1.1" />
+    <PackageVersion Include="ChsBuffer.SkiaSharp.Static" Version="4.159.0.1" />
     <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.345" />
-    <PackageVersion Include="HarfBuzzSharp" Version="14.4.0.200" />
-    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="14.4.0.200" />
-    <PackageVersion Include="SkiaSharp" Version="4.157.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.157.0" />
+    <PackageVersion Include="HarfBuzzSharp" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="ReactiveUI" Version="28.0.0" />
@@ -38,6 +38,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
-    <PackageVersion Include="TUnit" Version="1.90.2" />
+    <PackageVersion Include="TUnit" Version="1.90.5" />
   </ItemGroup>
 </Project>
