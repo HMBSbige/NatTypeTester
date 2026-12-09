@@ -7,7 +7,7 @@
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.1" />
-    <PackageVersion Include="ChsBuffer.Angle.Static" Version="2.1.27548.2" />
+    <PackageVersion Include="ChsBuffer.Angle.Static" Version="2.1.27548.3" />
     <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.1.1" />
     <PackageVersion Include="ChsBuffer.SkiaSharp.Static" Version="4.159.0.1" />
     <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.345" />
