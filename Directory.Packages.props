@@ -38,6 +38,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
-    <PackageVersion Include="TUnit" Version="1.90.5" />
+    <PackageVersion Include="TUnit" Version="1.90.6" />
   </ItemGroup>
 </Project>
