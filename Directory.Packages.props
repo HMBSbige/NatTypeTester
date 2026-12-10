@@ -21,7 +21,7 @@
     <PackageVersion Include="ReactiveUI.Avalonia.Microsoft.Extensions.DependencyInjection" Version="12.1.9" />
   </ItemGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="dotnetCampus.SourceLocalizations" Version="0.1.1-alpha.9" />
@@ -32,12 +32,12 @@
     <PackageVersion Include="NuGet.Versioning" Version="8.0.1" />
     <PackageVersion Include="Socks5" Version="2.0.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="ThisAssembly.AssemblyInfo" Version="2.1.6" />
     <PackageVersion Include="TLS" Version="0.6.2" />
   </ItemGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
     <PackageVersion Include="TUnit" Version="1.90.6" />
   </ItemGroup>
 </Project>
