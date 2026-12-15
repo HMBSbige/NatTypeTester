@@ -58,7 +58,7 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 
 	// Only an address and port dependent mapping sends a request to every server; the discovery tests cover the other mappings
 	[Test]
-	[ExcludeOn(OS.MacOs)]
+	[ExcludeOn(OS.MacOS)]
 	[Arguments(DtlsProtocols.Dtls12)]
 	[Arguments(DtlsProtocols.Dtls13)]
 	public async Task MappingBehaviorTestSendsEachRequestToItsTargetAsync(DtlsProtocols version, CancellationToken cancellationToken)
