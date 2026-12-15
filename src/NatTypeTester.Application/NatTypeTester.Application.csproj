@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="NuGet.Versioning" />
     <PackageReference Include="ThisAssembly.AssemblyInfo" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>

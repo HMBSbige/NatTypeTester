@@ -5,7 +5,7 @@ internal sealed class UpdateAppService(IUpdateChecker updateChecker, IAppConfigW
 	// LastUpdateCheckTime 只记成功的检查；失败后也要等满一个间隔再试，否则每分钟一次的轮询会持续请求 GitHub
 	private DateTimeOffset? _lastAutoCheckAttempt;
 
-	public string CurrentVersion { get; } = NuGetVersion.TryParse(ThisAssembly.Info.InformationalVersion, out NuGetVersion? version) ? version.ToNormalizedString() : string.Empty;
+	public string CurrentVersion { get; } = ThisAssembly.Info.InformationalVersion.Split('+', 2)[0];
 
 	public async Task<UpdateCheckResult> CheckForUpdateAsync(UpdateCheckInput input, CancellationToken cancellationToken = default)
 	{

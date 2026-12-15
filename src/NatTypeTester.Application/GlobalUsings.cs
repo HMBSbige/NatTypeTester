@@ -16,6 +16,5 @@ global using NatTypeTester.Domain.Shared.Network;
 global using NatTypeTester.Domain.Shared.Stun;
 global using NatTypeTester.Domain.Stun;
 global using NatTypeTester.Domain.Updates;
-global using NuGet.Versioning;
 global using System.Net;
 global using System.Net.Sockets;
