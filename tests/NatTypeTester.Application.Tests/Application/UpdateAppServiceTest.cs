@@ -4,8 +4,6 @@ public sealed class UpdateAppServiceTest
 {
 	private static readonly DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-	private static readonly UpdateCheck NewVersion = new(true, "99.0.0");
-
 	private static readonly UpdateCheckInput Input = new() { Proxy = new ProxyOptions { Type = ProxyType.Plain } };
 
 	[Test]
@@ -14,23 +12,22 @@ public sealed class UpdateAppServiceTest
 	public async Task CheckIsSkippedWhenDisabledOrNotDueAsync(bool autoCheckUpdate, double hoursSinceLastCheck, CancellationToken cancellationToken)
 	{
 		FakeConfigManager config = new(new AppConfig { AutoCheckUpdate = autoCheckUpdate, CheckUpdateInterval = TimeSpan.FromHours(1), LastUpdateCheckTime = Now - TimeSpan.FromHours(hoursSinceLastCheck) });
-		FakeUpdateChecker checker = new(static () => NewVersion);
+		Mock<IUpdateChecker> checker = IUpdateChecker.Mock();
 
-		UpdateCheckResult? result = await Create(checker, config).CheckIfDueAsync(Input, cancellationToken);
+		UpdateCheckResult? result = await Create(checker.Object, config).CheckIfDueAsync(Input, cancellationToken);
 
-		using (Assert.Multiple())
-		{
-			await Assert.That(result).IsNull();
-			await Assert.That(checker.CallCount).IsEqualTo(0);
-		}
+		await Assert.That(result).IsNull();
+		checker.CheckAsync(AnyArgs()).WasNeverCalled();
 	}
 
 	[Test]
 	public async Task DueCheckRecordsTheCheckTimeAsync(CancellationToken cancellationToken)
 	{
 		FakeConfigManager config = new(new AppConfig { CheckUpdateInterval = TimeSpan.FromHours(1), LastUpdateCheckTime = Now - TimeSpan.FromHours(2) });
+		Mock<IUpdateChecker> checker = IUpdateChecker.Mock();
+		checker.CheckAsync(AnyArgs()).Returns(new UpdateCheck(true, "99.0.0"));
 
-		UpdateCheckResult? result = await Create(new FakeUpdateChecker(static () => NewVersion), config).CheckIfDueAsync(Input, cancellationToken);
+		UpdateCheckResult? result = await Create(checker.Object, config).CheckIfDueAsync(Input, cancellationToken);
 
 		using (Assert.Multiple())
 		{
@@ -45,7 +42,7 @@ public sealed class UpdateAppServiceTest
 	{
 		FakeConfigManager config = new();
 
-		UpdateCheckResult? result = await Create(new FakeUpdateChecker(static () => throw new HttpRequestException("No network.")), config).CheckIfDueAsync(Input, cancellationToken);
+		UpdateCheckResult? result = await Create(OfflineChecker().Object, config).CheckIfDueAsync(Input, cancellationToken);
 
 		using (Assert.Multiple())
 		{
@@ -59,21 +56,17 @@ public sealed class UpdateAppServiceTest
 	public async Task FailedDueCheckIsRetriedOnlyAfterAnIntervalAsync(CancellationToken cancellationToken)
 	{
 		FakeTimeProvider timeProvider = new(Now);
-		FakeUpdateChecker checker = new(static () => throw new HttpRequestException("No network."));
-		UpdateAppService service = new(checker, new FakeConfigManager(new AppConfig { CheckUpdateInterval = TimeSpan.FromHours(1) }), timeProvider);
+		Mock<IUpdateChecker> checker = OfflineChecker();
+		UpdateAppService service = new(checker.Object, new FakeConfigManager(new AppConfig { CheckUpdateInterval = TimeSpan.FromHours(1) }), timeProvider);
 
 		await service.CheckIfDueAsync(Input, cancellationToken);
 		timeProvider.Advance(TimeSpan.FromMinutes(59));
 		await service.CheckIfDueAsync(Input, cancellationToken);
-		int callsWithinInterval = checker.CallCount;
+		checker.CheckAsync(AnyArgs()).WasCalled(Times.Once);
 		timeProvider.Advance(TimeSpan.FromMinutes(1));
 		await service.CheckIfDueAsync(Input, cancellationToken);
 
-		using (Assert.Multiple())
-		{
-			await Assert.That(callsWithinInterval).IsEqualTo(1);
-			await Assert.That(checker.CallCount).IsEqualTo(2);
-		}
+		checker.CheckAsync(AnyArgs()).WasCalled(Times.Exactly(2));
 	}
 
 	[Test]
@@ -81,11 +74,20 @@ public sealed class UpdateAppServiceTest
 	{
 		using CancellationTokenSource cancelled = new();
 		await cancelled.CancelAsync();
+		Mock<IUpdateChecker> checker = IUpdateChecker.Mock();
+		checker.CheckAsync(AnyArgs()).Throws(new OperationCanceledException(cancelled.Token));
 
-		await Assert.ThrowsAsync<OperationCanceledException>(() => Create(new FakeUpdateChecker(static () => NewVersion), new FakeConfigManager()).CheckIfDueAsync(Input, cancelled.Token));
+		await Assert.ThrowsAsync<OperationCanceledException>(() => Create(checker.Object, new FakeConfigManager()).CheckIfDueAsync(Input, cancelled.Token));
 	}
 
-	private static UpdateAppService Create(FakeUpdateChecker checker, FakeConfigManager config)
+	private static Mock<IUpdateChecker> OfflineChecker()
+	{
+		Mock<IUpdateChecker> checker = IUpdateChecker.Mock();
+		checker.CheckAsync(AnyArgs()).Throws(new HttpRequestException("No network."));
+		return checker;
+	}
+
+	private static UpdateAppService Create(IUpdateChecker checker, FakeConfigManager config)
 	{
 		return new UpdateAppService(checker, config, new FakeTimeProvider(Now));
 	}
