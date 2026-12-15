@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
     <Description>STUN client for NAT type discovery (RFC 3489, RFC 5389/8489, RFC 5780) over UDP, TCP, TLS and DTLS.</Description>
     <Copyright>Copyright © HMBSbige</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
