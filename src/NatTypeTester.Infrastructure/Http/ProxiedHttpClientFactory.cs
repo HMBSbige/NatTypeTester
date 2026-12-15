@@ -1,15 +1,17 @@
 namespace NatTypeTester.Infrastructure.Http;
 
-// 代理按请求从设置取得，调用又不频繁，所以每次新建 handler 并随客户端释放，不进 IHttpClientFactory 的池
 internal sealed class ProxiedHttpClientFactory(IHttpClientFactory httpClientFactory)
 {
 	public HttpClient Create(ProxySettings? proxy)
 	{
-		if (proxy is null)
-		{
-			return httpClientFactory.CreateClient();
-		}
+		HttpClient client = proxy is null ? httpClientFactory.CreateClient() : new HttpClient(CreateProxyHandler(proxy));
+		client.Timeout = TimeSpan.FromSeconds(15);
+		return client;
+	}
 
+	// 代理随设置变化，不能用 IHttpClientFactory 池化的 handler
+	private static SocketsHttpHandler CreateProxyHandler(ProxySettings proxy)
+	{
 		WebProxy webProxy = new($"socks5://{proxy.Server}");
 
 		if (!string.IsNullOrWhiteSpace(proxy.UserName))
@@ -17,6 +19,6 @@ internal sealed class ProxiedHttpClientFactory(IHttpClientFactory httpClientFact
 			webProxy.Credentials = new NetworkCredential(proxy.UserName, proxy.Password);
 		}
 
-		return new HttpClient(new SocketsHttpHandler { Proxy = webProxy, AutomaticDecompression = DecompressionMethods.All });
+		return new SocketsHttpHandler { Proxy = webProxy, AutomaticDecompression = DecompressionMethods.All };
 	}
 }

@@ -5,7 +5,8 @@ public static class InfrastructureServiceCollectionExtensions
 	public static IServiceCollection AddInfrastructure(this IServiceCollection services)
 	{
 		services.AddAppConfiguration();
-		services.AddHttpClients();
+		services.ConfigureHttpClientDefaults(static builder => builder.UseSocketsHttpHandler(static (handler, _) => handler.AutomaticDecompression = DecompressionMethods.All));
+		services.TryAddSingleton<ProxiedHttpClientFactory>();
 
 		services.TryAddSingleton<IUpdateChecker, GitHubUpdateChecker>();
 		services.TryAddSingleton<IStunServerListSource, StunServerListSource>();
