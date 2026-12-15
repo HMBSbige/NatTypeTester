@@ -1,14 +1,6 @@
 using NatTypeTester.Application;
 using NatTypeTester.Infrastructure;
 
-await using ServiceProvider serviceProvider = new ServiceCollection()
-	.AddInfrastructure()
-	.AddApplication()
-	.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-
-IRfc3489AppService rfc3489Service = serviceProvider.GetRequiredService<IRfc3489AppService>();
-IRfc5780AppService rfc5780Service = serviceProvider.GetRequiredService<IRfc5780AppService>();
-
 Option<string> serverOption = new("--server", "-s")
 {
 	Required = true,
@@ -42,14 +34,17 @@ Option<bool> skipCertOption = new("--skip-cert")
 };
 Option<TransportType> transportOption = new("--transport", "-t")
 {
-	Description = NatTypeTesterLanguage.Current.TransportProtocol,
+	Description = NatTypeTesterLanguage.Current.Transport,
 	DefaultValueFactory = static _ => TransportType.Udp
 };
+transportOption.AcceptOnlyFromAmong(StringComparer.OrdinalIgnoreCase, Enum.GetNames<TransportType>());
+
 Option<StunTestType> testTypeOption = new("--test-type")
 {
 	Description = NatTypeTesterLanguage.Current.TestType,
 	DefaultValueFactory = static _ => StunTestType.Combining
 };
+testTypeOption.AcceptOnlyFromAmong(StringComparer.OrdinalIgnoreCase, Enum.GetNames<StunTestType>());
 
 Command rfc3489Command = new("rfc3489", NatTypeTesterLanguage.Current.RFC3489Description);
 
@@ -58,14 +53,14 @@ rfc3489Command.SetAction
 	{
 		StunTestInput input = BuildStunTestInput(result);
 
-		return RunTestAsync<ClassicNatResult>
+		return RunTestAsync<IRfc3489AppService, ClassicNatResult>
 		(
 			[
 				new(NatTypeTesterLanguage.Current.NatType, static value => value.NatType, "cyan"),
 				new(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"),
 				new(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow")
 			],
-			progress => rfc3489Service.TestAsync(input, progress, cancellationToken),
+			(service, progress) => service.TestAsync(input, progress, cancellationToken),
 			cancellationToken
 		);
 	}
@@ -105,7 +100,7 @@ rfc5780Command.SetAction
 		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"));
 		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow"));
 
-		return RunTestAsync(rows, progress => rfc5780Service.TestAsync(input, transport, testType, progress, cancellationToken), cancellationToken);
+		return RunTestAsync<IRfc5780AppService, NatBehaviorResult>(rows, (service, progress) => service.TestAsync(input, transport, testType, progress, cancellationToken), cancellationToken);
 	}
 );
 
@@ -131,8 +126,14 @@ catch (Exception ex)
 	return 1;
 }
 
-async Task<int> RunTestAsync<TResult>(IReadOnlyList<ResultRow<TResult>> rows, Func<IProgress<TResult>?, Task<TResult>> test, CancellationToken cancellationToken)
+static async Task<int> RunTestAsync<TService, TResult>(IReadOnlyList<ResultRow<TResult>> rows, Func<TService, IProgress<TResult>?, Task<TResult>> test, CancellationToken cancellationToken) where TService : notnull
 {
+	await using ServiceProvider serviceProvider = new ServiceCollection()
+		.AddInfrastructure()
+		.AddApplication()
+		.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+	TService service = serviceProvider.GetRequiredService<TService>();
+
 	Table table = new Table()
 		.Border(TableBorder.Rounded)
 		.AddColumn($"[bold]{NatTypeTesterLanguage.Current.Property.ToString().EscapeMarkup()}[/]")
@@ -148,7 +149,7 @@ async Task<int> RunTestAsync<TResult>(IReadOnlyList<ResultRow<TResult>> rows, Fu
 		// Live redraws by moving the cursor, which fails when the output is redirected, so write the final table once instead
 		if (!AnsiConsole.Profile.Out.IsTerminal)
 		{
-			Fill(await test(null));
+			Fill(await test(service, null));
 			AnsiConsole.Write(table);
 			return 0;
 		}
@@ -160,7 +161,7 @@ async Task<int> RunTestAsync<TResult>(IReadOnlyList<ResultRow<TResult>> rows, Fu
 			{
 				try
 				{
-					Show(await test(new SynchronousProgress<TResult>(Show)));
+					Show(await test(service, new SynchronousProgress<TResult>(Show)));
 				}
 				finally
 				{
