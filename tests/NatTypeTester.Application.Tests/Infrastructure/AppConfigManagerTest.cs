@@ -34,6 +34,12 @@ public sealed class AppConfigManagerTest : IDisposable
 	{
 		FakeTimeProvider time = new();
 		using AppConfigManager manager = Create(time);
+		TaskCompletionSource fileSaved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		using FileSystemWatcher watcher = new(_directory.Root, Path.GetFileName(ConfigPath));
+		watcher.Created += (_, _) => fileSaved.TrySetResult();
+		watcher.Renamed += (_, _) => fileSaved.TrySetResult();
+		watcher.Error += (_, e) => fileSaved.TrySetException(e.GetException());
+		watcher.EnableRaisingEvents = true;
 
 		await manager.UpdateAsync(static config => config with { Language = "zh-Hans" }, cancellationToken);
 		time.Advance(TimeSpan.FromMilliseconds(299));
@@ -41,7 +47,7 @@ public sealed class AppConfigManagerTest : IDisposable
 		await manager.GetAsync(cancellationToken);
 		bool isSavedEarly = File.Exists(ConfigPath);
 		time.Advance(TimeSpan.FromMilliseconds(1));
-		await WaitUntilAsync(() => File.Exists(ConfigPath), cancellationToken);
+		await fileSaved.Task.WaitAsync(cancellationToken);
 
 		JsonObject? saved = JsonNode.Parse(await File.ReadAllTextAsync(ConfigPath, cancellationToken)) as JsonObject;
 
@@ -102,16 +108,5 @@ public sealed class AppConfigManagerTest : IDisposable
 	{
 		using AppConfigManager manager = Create(TimeProvider.System);
 		return await manager.GetAsync(cancellationToken);
-	}
-
-	// 被测代码按假时钟计时，保存在后台进行，这里只能按真实时间轮询
-	private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
-	{
-		using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(10));
-
-		while (!condition())
-		{
-			await timer.WaitForNextTickAsync(cancellationToken);
-		}
 	}
 }

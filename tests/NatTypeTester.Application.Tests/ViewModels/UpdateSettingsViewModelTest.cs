@@ -8,23 +8,29 @@ public sealed class UpdateSettingsViewModelTest
 	[Test]
 	public async Task AutomaticChecksRemindOnceForEachNewVersionAsync(CancellationToken cancellationToken)
 	{
-		FakeUpdateAppService updates = new();
+		using SemaphoreSlim checks = new(0);
+		FakeUpdateAppService updates = new(checks);
 		RecordingNotifications notifications = new();
 		FakeTimeProvider time = new();
 		using UpdateSettingsViewModel viewModel = Create(updates, notifications, time);
 
 		viewModel.StartAutoCheck();
-		await TestWait.UntilAsync(() => updates.Checks == 1, "the first check runs", cancellationToken);
-		updates.Latest = "4.1.0";
-		time.Advance(UpdateSettingsViewModel.AutoCheckPollInterval);
-		await TestWait.UntilAsync(() => !notifications.Shown.IsEmpty, "the new version is announced", cancellationToken);
-		time.Advance(UpdateSettingsViewModel.AutoCheckPollInterval);
-		await TestWait.UntilAsync(() => updates.Checks == 3, "the same version is checked again", cancellationToken);
-		updates.Latest = "4.2.0";
-		time.Advance(UpdateSettingsViewModel.AutoCheckPollInterval);
-		await TestWait.UntilAsync(() => notifications.Shown.Count == 2, "the newer version is announced", cancellationToken);
+		await checks.WaitAsync(cancellationToken);
+
+		await PollAsync("4.1.0");
+		await PollAsync("4.1.0");
+		await PollAsync("4.2.0");
+		// 检查按顺序执行，等到下一次检查才能确定 4.2.0 的结果已经处理完
+		await PollAsync(null);
 
 		await Assert.That(notifications.Shown.Select(static shown => shown.Message)).IsEquivalentTo([NewVersionMessage("4.1.0"), NewVersionMessage("4.2.0")], CollectionOrdering.Matching);
+
+		async Task PollAsync(string? latest)
+		{
+			updates.Latest = latest;
+			time.Advance(UpdateSettingsViewModel.AutoCheckPollInterval);
+			await checks.WaitAsync(cancellationToken);
+		}
 	}
 
 	private static UpdateSettingsViewModel Create(FakeUpdateAppService updates, RecordingNotifications notifications, FakeTimeProvider time)
@@ -38,27 +44,22 @@ public sealed class UpdateSettingsViewModelTest
 		return NatTypeTesterLanguage.Current.NewVersionAvailable.ToString(version);
 	}
 
-	// 应用层判断是否到期，这里每次都当作到期
-	private sealed class FakeUpdateAppService : IUpdateAppService
+	private sealed class FakeUpdateAppService(SemaphoreSlim checks) : IUpdateAppService
 	{
-		private int _checks;
-
 		public string CurrentVersion => "4.0.0";
 
-		public string Latest { get; set; } = "4.0.0";
-
-		public int Checks => Volatile.Read(ref _checks);
+		public string? Latest { get; set; } = "4.0.0";
 
 		public Task<UpdateCheckResult> CheckForUpdateAsync(UpdateCheckInput input, CancellationToken cancellationToken = default)
 		{
-			UpdateCheckResult result = new(Latest != CurrentVersion, Latest);
-			Interlocked.Increment(ref _checks);
-			return Task.FromResult(result);
+			throw new NotSupportedException();
 		}
 
-		public async Task<UpdateCheckResult?> CheckIfDueAsync(UpdateCheckInput input, CancellationToken cancellationToken = default)
+		public Task<UpdateCheckResult?> CheckIfDueAsync(UpdateCheckInput input, CancellationToken cancellationToken = default)
 		{
-			return await CheckForUpdateAsync(input, cancellationToken);
+			UpdateCheckResult? result = Latest is { } latest ? new(latest != CurrentVersion, latest) : null;
+			checks.Release();
+			return Task.FromResult(result);
 		}
 	}
 }
