@@ -13,6 +13,8 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 
 	private static readonly IPEndPoint Mapped = IPEndPoint.Parse(@"203.0.113.5:40000");
 
+	private static readonly StunResult5389 BindingFailed = new() { BindingTestResult = BindingTestResult.Fail };
+
 	private static readonly TimeSpan ShortTimeout = TimeSpan.FromMilliseconds(500);
 
 	// The client closes each connection first, and each request after the first binds the local endpoint of the one before,
@@ -52,7 +54,7 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 		using TlsTcpProxy proxy = new(new DirectTcpProxy(), @"localhost");
 		await using StunClient5389TCP client = new(server.EndPoint, Loopback, proxy);
 
-		await Assert.That(async () => await client.BindingTestAsync(cancellationToken: cancellationToken)).Throws<AuthenticationException>();
+		await Assert.ThrowsAsync<AuthenticationException>(() => client.BindingTestAsync(cancellationToken: cancellationToken).AsTask());
 	}
 
 	[Test]
@@ -68,10 +70,7 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 		StunResult5389 response = await client.BindingTestAsync(cancellationToken: cancellationToken);
 		TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
 
-		await Assert.That(response).IsEqualTo(new StunResult5389
-		{
-			BindingTestResult = BindingTestResult.Fail
-		});
+		await Assert.That(response).IsEqualTo(BindingFailed);
 		// Only the connect timeout can end the TLS handshake, and not before it elapses (with slack for coarse timers)
 		await Assert.That(elapsed).IsGreaterThanOrEqualTo(ShortTimeout / 2);
 	}
@@ -87,10 +86,7 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 		StunResult5389 response = await client.BindingTestAsync(cancellationToken: cancellationToken);
 		TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
 
-		await Assert.That(response).IsEqualTo(new StunResult5389
-		{
-			BindingTestResult = BindingTestResult.Fail
-		});
+		await Assert.That(response).IsEqualTo(BindingFailed);
 		// The server keeps the connection open, so only the receive timeout can end the request,
 		// and not before it elapses (with slack for coarse timers)
 		await Assert.That(elapsed).IsGreaterThanOrEqualTo(ShortTimeout / 2);
@@ -107,7 +103,7 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		cts.CancelAfter(TimeSpan.FromMilliseconds(200));
 
-		await Assert.That(async () => await client.QueryAsync(cancellationToken: cts.Token)).Throws<OperationCanceledException>();
+		await Assert.ThrowsAsync<OperationCanceledException>(() => client.QueryAsync(cancellationToken: cts.Token).AsTask());
 	}
 
 	[Test]
@@ -116,14 +112,11 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 	{
 		using ITcpProxy? proxy = useTls ? new TlsTcpProxy(new DirectTcpProxy(), @"localhost") : null;
 		// Without ConnectTimeout, only the refusal can end the connection attempt
-		await using StunClient5389TCP client = new(GetClosedEndPoint(), Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
+		await using StunClient5389TCP client = new(TcpSockets.GetClosedEndPoint(), Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
 		StunResult5389 response = await client.BindingTestAsync(cancellationToken: cancellationToken);
 
-		await Assert.That(response).IsEqualTo(new StunResult5389
-		{
-			BindingTestResult = BindingTestResult.Fail
-		});
+		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
 
 	[Test]
@@ -133,31 +126,21 @@ public sealed class StunClient5389TCPTest(TestCertificate certificate)
 		await using Socks5Relay relay = new();
 		Socks5TcpProxy socks5 = new(relay.EndPoint);
 		using ITcpProxy proxy = useTls ? new TlsTcpProxy(socks5, @"localhost") : socks5;
-		await using StunClient5389TCP client = new(GetClosedEndPoint(), Loopback, proxy);
+		await using StunClient5389TCP client = new(TcpSockets.GetClosedEndPoint(), Loopback, proxy);
 
 		StunResult5389 response = await client.BindingTestAsync(cancellationToken: cancellationToken);
 
-		await Assert.That(response).IsEqualTo(new StunResult5389
-		{
-			BindingTestResult = BindingTestResult.Fail
-		});
+		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
 
 	[Test]
 	public async Task BindingTestThrowsWhenSocks5ProxyRefusesConnectionAsync(CancellationToken cancellationToken)
 	{
-		using Socks5TcpProxy proxy = new(GetClosedEndPoint());
+		using Socks5TcpProxy proxy = new(TcpSockets.GetClosedEndPoint());
 		await using StunClient5389TCP client = new(Unreached, Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
 		// An unreachable proxy is a configuration problem, not a result of the NAT test
-		await Assert.That(async () => await client.BindingTestAsync(cancellationToken: cancellationToken)).Throws<SocketException>();
-	}
-
-	private static IPEndPoint GetClosedEndPoint()
-	{
-		using TcpListener listener = new(IPAddress.Loopback, 0);
-		listener.Start();
-		return (IPEndPoint)listener.LocalEndpoint;
+		await Assert.ThrowsAsync<SocketException>(() => client.BindingTestAsync(cancellationToken: cancellationToken).AsTask());
 	}
 
 	private sealed class UnresponsiveTcpServer : IAsyncDisposable

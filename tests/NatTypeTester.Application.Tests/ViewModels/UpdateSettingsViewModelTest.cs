@@ -10,17 +10,17 @@ public sealed class UpdateSettingsViewModelTest
 	{
 		using SemaphoreSlim checks = new(0);
 		Queue<UpdateCheckResult?> results = new([new(false, "4.0.0"), new(true, "4.1.0"), new(true, "4.1.0"), new(true, "4.2.0"), null]);
-		Mock<IUpdateAppService> updates = IUpdateAppService.Mock();
+		IUpdateAppServiceMock updates = IUpdateAppService.Mock();
 		updates.CheckIfDueAsync(AnyArgs()).Returns(() =>
 		{
 			UpdateCheckResult? result = results.Dequeue();
 			checks.Release();
 			return result;
 		});
-		RecordingNotifications notifications = new();
+		INotificationServiceMock notifications = INotificationService.Mock();
 		FakeTimeProvider time = new();
 		SettingsAppService settings = new(new FakeConfigManager());
-		using UpdateSettingsViewModel viewModel = new(settings, new ConnectionSettingsViewModel(settings), updates.Object, notifications, new PlatformStub(), time);
+		using UpdateSettingsViewModel viewModel = new(settings, new ConnectionSettingsViewModel(settings), updates, notifications, ILauncherService.Mock(), time);
 
 		viewModel.StartAutoCheck();
 		await checks.WaitAsync(cancellationToken);
@@ -32,7 +32,12 @@ public sealed class UpdateSettingsViewModelTest
 			await checks.WaitAsync(cancellationToken);
 		}
 
-		await Assert.That(notifications.Shown.Select(static shown => shown.Message)).IsEquivalentTo([NewVersionMessage("4.1.0"), NewVersionMessage("4.2.0")], CollectionOrdering.Matching);
+		Mock.VerifyInOrder(() =>
+		{
+			notifications.Show(Any(), NewVersionMessage("4.1.0"), Any()).WasCalled(Times.Once);
+			notifications.Show(Any(), NewVersionMessage("4.2.0"), Any()).WasCalled(Times.Once);
+		});
+		notifications.VerifyNoOtherCalls();
 	}
 
 	private static string NewVersionMessage(string version)

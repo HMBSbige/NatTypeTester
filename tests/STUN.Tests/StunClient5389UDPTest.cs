@@ -60,7 +60,7 @@ public sealed class StunClient5389UDPTest
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		cts.CancelAfter(TimeSpan.FromMilliseconds(200));
 
-		await Assert.That(async () => await client.QueryAsync(cancellationToken: cts.Token)).Throws<OperationCanceledException>();
+		await Assert.ThrowsAsync<OperationCanceledException>(() => client.QueryAsync(cancellationToken: cts.Token).AsTask());
 	}
 
 	// Without a connected proxy the test has no result, so this is neither an unanswered request nor a cancellation
@@ -71,7 +71,7 @@ public sealed class StunClient5389UDPTest
 		await using UnconnectableProxy proxy = new(new NoneUdpProxy(Loopback));
 		await using StunClient5389UDP client = new(server.EndPoint, proxy) { ReceiveTimeout = ShortReceiveTimeout };
 
-		await Assert.That(async () => await client.QueryAsync(cancellationToken: cancellationToken)).Throws<TimeoutException>();
+		await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync(cancellationToken: cancellationToken).AsTask());
 	}
 
 	[Test]

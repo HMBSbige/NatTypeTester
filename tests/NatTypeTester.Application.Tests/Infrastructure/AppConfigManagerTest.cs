@@ -2,13 +2,63 @@ namespace NatTypeTester.Application.Tests.Infrastructure;
 
 public sealed class AppConfigManagerTest : IDisposable
 {
-	private readonly TestDirectory _directory = new();
+	private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("NatTypeTester.Tests-");
 
-	private string ConfigPath => _directory.Combine("config.json");
+	private string ConfigPath => Path.Combine(_directory.FullName, "config.json");
 
 	public void Dispose()
 	{
-		_directory.Dispose();
+		_directory.Delete(recursive: true);
+	}
+
+	// 配置文件里的属性名和取值格式一改，已有的配置就读不回来
+	[Test]
+	public async Task ExistingConfigIsReadCompletelyAsync(CancellationToken cancellationToken)
+	{
+		await File.WriteAllTextAsync
+		(
+			ConfigPath,
+			"""
+			{
+				"Language": "zh-Hans",
+				"ProxyType": 1,
+				"ProxyServer": "127.0.0.1:1080",
+				"ProxyUser": "user",
+				"ProxyPassword": "password",
+				"CurrentStunServer": "stun.example.com:3478",
+				"StunServers": ["stun.example.com:3478", "stun.example.net"],
+				"StunServerListUri": "https://example.com/stun.txt",
+				"AutoCheckUpdate": false,
+				"CheckUpdateInterval": "02:30:00",
+				"IncludePreRelease": true,
+				"LastUpdateCheckTime": "2026-01-02T03:04:05+08:00",
+				"SkipCertificateValidation": true
+			}
+			""",
+			cancellationToken
+		);
+
+		AppConfig config = await ReloadAsync(cancellationToken);
+
+		await Assert.That(config).IsEquivalentTo
+		(
+			new AppConfig
+			{
+				Language = "zh-Hans",
+				ProxyType = ProxyType.Socks5,
+				ProxyServer = "127.0.0.1:1080",
+				ProxyUser = "user",
+				ProxyPassword = "password",
+				CurrentStunServer = "stun.example.com:3478",
+				StunServers = ["stun.example.com:3478", "stun.example.net"],
+				StunServerListUri = "https://example.com/stun.txt",
+				AutoCheckUpdate = false,
+				CheckUpdateInterval = new TimeSpan(2, 30, 0),
+				IncludePreRelease = true,
+				LastUpdateCheckTime = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8)),
+				SkipCertificateValidation = true
+			}
+		);
 	}
 
 	[Test]
@@ -35,7 +85,7 @@ public sealed class AppConfigManagerTest : IDisposable
 		FakeTimeProvider time = new();
 		using AppConfigManager manager = Create(time);
 		TaskCompletionSource fileSaved = new(TaskCreationOptions.RunContinuationsAsynchronously);
-		using FileSystemWatcher watcher = new(_directory.Root, Path.GetFileName(ConfigPath));
+		using FileSystemWatcher watcher = new(_directory.FullName, Path.GetFileName(ConfigPath));
 		watcher.Created += (_, _) => fileSaved.TrySetResult();
 		watcher.Renamed += (_, _) => fileSaved.TrySetResult();
 		watcher.Error += (_, e) => fileSaved.TrySetException(e.GetException());

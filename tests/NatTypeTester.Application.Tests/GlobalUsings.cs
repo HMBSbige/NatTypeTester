@@ -21,7 +21,6 @@ global using NatTypeTester.Infrastructure.Configuration;
 global using NatTypeTester.ViewModels;
 global using NatTypeTester.ViewModels.Platform;
 global using NatTypeTester.Views;
-global using ReactiveUI.Primitives.Signals;
 global using System.Globalization;
 global using System.Text.Json.Nodes;
 global using TUnit.Assertions.Enums;

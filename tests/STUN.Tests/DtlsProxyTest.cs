@@ -90,25 +90,6 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		}
 	}
 
-	[Test]
-	[Arguments(DtlsProtocols.Dtls12)]
-	[Arguments(DtlsProtocols.Dtls13)]
-	public async Task BindingTestSucceedsAsync(DtlsProtocols version, CancellationToken cancellationToken)
-	{
-		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort), protocols: version);
-		await using DtlsProxy proxy = CreateProxy();
-		await using StunClient5389UDP client = new(server.EndPoint, proxy);
-
-		StunResult5389 result = await client.BindingTestAsync(cancellationToken: cancellationToken);
-
-		using (Assert.Multiple())
-		{
-			await Assert.That(result.BindingTestResult).IsEqualTo(BindingTestResult.Success);
-			await Assert.That(result.PublicEndPoint).IsEqualTo(Mapped(MappedPort));
-			await Assert.That(server.NegotiatedProtocols).IsEqualTo(version);
-		}
-	}
-
 	// Each test ends its session with close_notify, and the server's late records of that session must not disturb the next handshake
 	[Test]
 	[Arguments(DtlsProtocols.Dtls12)]
@@ -120,11 +101,14 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		await using StunClient5389UDP client = new(server.EndPoint, proxy);
 
 		StunResult5389 first = await client.BindingTestAsync(cancellationToken: cancellationToken);
+		await Assert.That(server.NegotiatedProtocols).IsEqualTo(version);
 		StunResult5389 second = await client.BindingTestAsync(cancellationToken: cancellationToken);
 
 		using (Assert.Multiple())
 		{
 			await Assert.That(first.BindingTestResult).IsEqualTo(BindingTestResult.Success);
+			await Assert.That(first.PublicEndPoint).IsEqualTo(Mapped(MappedPort));
+			await Assert.That(second.PublicEndPoint).IsEqualTo(Mapped(MappedPort));
 			await Assert.That(second.BindingTestResult).IsEqualTo(BindingTestResult.Success);
 			await Assert.That(server.RequestCount).IsEqualTo(2);
 		}
@@ -158,6 +142,6 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		await using DtlsProxy proxy = CreateProxy(skipCertificateValidation: false);
 		await using StunClient5389UDP client = new(server.EndPoint, proxy);
 
-		await Assert.That(async () => await client.BindingTestAsync(cancellationToken: cancellationToken)).Throws<AuthenticationException>();
+		await Assert.ThrowsAsync<AuthenticationException>(() => client.BindingTestAsync(cancellationToken: cancellationToken).AsTask());
 	}
 }

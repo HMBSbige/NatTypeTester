@@ -1,3 +1,5 @@
+using TUnit.Mocks.Verification;
+
 namespace NatTypeTester.Application.Tests.Application;
 
 public sealed class Rfc5780AppServiceTest
@@ -17,28 +19,52 @@ public sealed class Rfc5780AppServiceTest
 	[Arguments(TransportType.Udp, StunTestType.Filtering, nameof(INatBehaviorTester.FilteringBehaviorTestAsync), StunConsts.DefaultPort)]
 	public async Task TestTypeSelectsTheTesterMethodAsync(TransportType transport, StunTestType testType, string method, ushort port, CancellationToken cancellationToken)
 	{
-		FakeNatBehaviorTester tester = new();
+		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
 		Progress<NatBehaviorResult> progress = new();
 
 		await new Rfc5780AppService(tester).TestAsync(Input, transport, testType, progress, cancellationToken);
 
-		await Assert.That(tester.Calls).IsEquivalentTo([new FakeNatBehaviorTester.Call(method, port, progress)]);
+		CallRecord call = await Assert.That(tester.Invocations).HasSingleItem();
+		await Assert.That(call.MemberName).IsEqualTo(method);
+		StunTestRequest request = await Assert.That(call.Arguments.OfType<StunTestRequest>()).HasSingleItem();
+		await Assert.That(request.Server.Port).IsEqualTo(port);
+		await Assert.That(call.Arguments).Contains(progress);
+	}
+
+	[Test]
+	public Task InvalidSocks5AddressIsRejectedAsync(CancellationToken cancellationToken)
+	{
+		StunTestInput input = Input with { Proxy = new ProxyOptions { Type = ProxyType.Socks5, Server = "/dw.[/[:114" } };
+		return AssertRejectedAsync<InputFailure.InvalidProxyAddress>(input, TransportType.Udp, StunTestType.Combining, cancellationToken);
+	}
+
+	[Test]
+	public Task InvalidLocalEndPointIsRejectedAsync(CancellationToken cancellationToken)
+	{
+		StunTestInput input = Input with { LocalEndPoint = "127.0.0.1:65536" };
+		return AssertRejectedAsync<InputFailure.InvalidLocalEndPoint>(input, TransportType.Udp, StunTestType.Combining, cancellationToken);
 	}
 
 	[Test]
 	[Arguments(TransportType.Tcp)]
 	[Arguments(TransportType.Tls)]
 	[Arguments(TransportType.Dtls)]
-	public async Task FilteringTestRequiresUdpAsync(TransportType transport, CancellationToken cancellationToken)
+	public Task FilteringTestRequiresUdpAsync(TransportType transport, CancellationToken cancellationToken)
 	{
-		FakeNatBehaviorTester tester = new();
+		return AssertRejectedAsync<InputFailure.FilteringRequiresUdp>(Input, transport, StunTestType.Filtering, cancellationToken);
+	}
 
-		UserFriendlyException? exception = await Assert.That(() => new Rfc5780AppService(tester).TestAsync(Input, transport, StunTestType.Filtering, cancellationToken: cancellationToken)).ThrowsExactly<UserFriendlyException>();
+	private static async Task AssertRejectedAsync<TFailure>(StunTestInput input, TransportType transport, StunTestType testType, CancellationToken cancellationToken) where TFailure : InputFailure
+	{
+		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
+		Rfc5780AppService service = new(tester);
+
+		UserFriendlyException? exception = await Assert.ThrowsExactlyAsync<UserFriendlyException>(() => service.TestAsync(input, transport, testType, cancellationToken: cancellationToken));
 
 		using (Assert.Multiple())
 		{
-			await Assert.That(exception?.Failure).IsTypeOf<InputFailure.FilteringRequiresUdp>();
-			await Assert.That(tester.Calls).IsEmpty();
+			await Assert.That(exception?.Failure).IsTypeOf<TFailure>();
+			await Assert.That(tester.Invocations).IsEmpty();
 		}
 	}
 }

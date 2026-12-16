@@ -17,6 +17,6 @@ public sealed class NoneUdpProxyTest
 
 		// By default, Windows reports ICMP port unreachable as ConnectionReset on the next receive;
 		// on other platforms, an unconnected UDP socket just keeps waiting
-		await Assert.That(async () => await proxy.ReceiveFromAsync(new byte[0x10000], cts.Token)).Throws<OperationCanceledException>();
+		await Assert.ThrowsAsync<OperationCanceledException>(() => proxy.ReceiveFromAsync(new byte[0x10000], cts.Token).AsTask());
 	}
 }

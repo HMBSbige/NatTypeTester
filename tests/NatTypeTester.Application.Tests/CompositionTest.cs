@@ -41,10 +41,9 @@ public sealed class CompositionTest
 		services.AddApplication();
 		services.AddViewModels();
 
-		services.AddSingleton<PlatformStub>();
-		services.AddSingleton<ILauncherService>(static provider => provider.GetRequiredService<PlatformStub>());
-		services.AddSingleton<INotificationService>(static provider => provider.GetRequiredService<PlatformStub>());
-		services.AddSingleton<ILanguageService>(static provider => provider.GetRequiredService<PlatformStub>());
+		services.AddSingleton<ILauncherService>(ILauncherService.Mock());
+		services.AddSingleton<INotificationService>(INotificationService.Mock());
+		services.AddSingleton<ILanguageService>(ILanguageService.Mock());
 
 		return services;
 	}

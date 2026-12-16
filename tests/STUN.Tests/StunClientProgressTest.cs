@@ -48,7 +48,7 @@ public sealed class StunClientProgressTest
 	{
 		ProgressRecorder<StunResult5389> progress = new();
 		// Without ConnectTimeout, only the refusal can end the connection attempt
-		await using StunClient5389TCP client = new(GetClosedEndPoint(), Loopback) { ConnectTimeout = Timeout.InfiniteTimeSpan };
+		await using StunClient5389TCP client = new(TcpSockets.GetClosedEndPoint(), Loopback) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
 		StunResult5389 result = await client.QueryAsync(progress, cancellationToken);
 
@@ -58,13 +58,6 @@ public sealed class StunClientProgressTest
 			await Assert.That(result.FilteringBehavior).IsEqualTo(FilteringBehavior.None);
 			await Assert.That(progress.Reports).IsEquivalentTo([new StunResult5389(), result with { FilteringBehavior = FilteringBehavior.Unknown }, result], CollectionOrdering.Matching);
 		}
-	}
-
-	private static IPEndPoint GetClosedEndPoint()
-	{
-		using TcpListener listener = new(IPAddress.Loopback, 0);
-		listener.Start();
-		return (IPEndPoint)listener.LocalEndpoint;
 	}
 
 	// Records synchronously, unlike Progress<T>, which posts to the captured context or the thread pool, so every report has arrived when the test ends

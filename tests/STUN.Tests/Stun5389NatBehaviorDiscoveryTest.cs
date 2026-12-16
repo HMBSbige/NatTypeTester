@@ -96,19 +96,18 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 	}
 
 	[Test]
-	[Arguments(null)]
-	[Arguments(@"2.2.2.2:810")]
-	[Arguments(@"3.3.3.3:1919")]
-	public async Task MappingTestReportsUnsupportedServerWithInvalidOtherAddressAsync(string? other)
+	[MatrixDataSource]
+	public async Task InvalidOtherAddressReportsUnsupportedServerAsync(
+		[Matrix(DiscoveryScope.MappingBehaviorTest, DiscoveryScope.FilteringBehaviorTest, DiscoveryScope.Query)] DiscoveryScope scope,
+		[Matrix(null, @"2.2.2.2:810", @"3.3.3.3:1919")] string? other)
 	{
 		IPEndPoint? otherAddress = other is null ? null : IPEndPoint.Parse(other);
 		StunResponse response = Response(ServerAddress, MappedAddress1, otherAddress);
+		StunResult5389 expected = BindingSucceeded with { OtherEndPoint = otherAddress };
 
-		await AssertEndsAsync(Start(DiscoveryScope.MappingBehaviorTest), response, BindingSucceeded with
-		{
-			MappingBehavior = MappingBehavior.UnsupportedServer,
-			OtherEndPoint = otherAddress
-		});
+		await AssertEndsAsync(Start(scope), response, scope is DiscoveryScope.MappingBehaviorTest
+			? expected with { MappingBehavior = MappingBehavior.UnsupportedServer }
+			: expected with { FilteringBehavior = FilteringBehavior.UnsupportedServer });
 	}
 
 	[Test]
@@ -146,9 +145,8 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 	}
 
 	[Test]
-	[Arguments(false)]
-	[Arguments(true)]
-	public async Task MappingTestFailsWithoutTest2MappingAsync(bool hasResponse)
+	[MatrixDataSource]
+	public async Task MappingTestFailsWithoutTest2MappingAsync([Matrix] bool hasResponse)
 	{
 		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
 
@@ -157,31 +155,14 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 	}
 
 	[Test]
-	[Arguments(false)]
-	[Arguments(true)]
-	public async Task MappingTestFailsWithoutTest3MappingAsync(bool hasResponse)
+	[MatrixDataSource]
+	public async Task MappingTestFailsWithoutTest3MappingAsync([Matrix] bool hasResponse)
 	{
 		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
 
 		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
 		await AssertContinuesAsync(session, Response(ChangedAddress2, MappedAddress2), BindingSucceeded);
 		await AssertEndsAsync(session, hasResponse ? Response(ChangedAddress1) : null, BindingSucceeded with { MappingBehavior = MappingBehavior.Fail });
-	}
-
-	[Test]
-	[Arguments(null)]
-	[Arguments(@"2.2.2.2:810")]
-	[Arguments(@"3.3.3.3:1919")]
-	public async Task FilteringTestReportsUnsupportedServerWithInvalidOtherAddressAsync(string? other)
-	{
-		IPEndPoint? otherAddress = other is null ? null : IPEndPoint.Parse(other);
-		StunResponse response = Response(ServerAddress, MappedAddress1, otherAddress);
-
-		await AssertEndsAsync(Start(DiscoveryScope.FilteringBehaviorTest), response, BindingSucceeded with
-		{
-			FilteringBehavior = FilteringBehavior.UnsupportedServer,
-			OtherEndPoint = otherAddress
-		});
 	}
 
 	[Test]
@@ -227,16 +208,6 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 		await Assert.That(DiscoveryRequest.From(session.GotResponse(null))).IsEqualTo(new DiscoveryRequest(new IPEndPoint(ChangedAddress1.Address, ServerAddress.Port)));
 		// Mapping test III, after test II gets a different mapping: the alternate address and port
 		await Assert.That(DiscoveryRequest.From(session.GotResponse(Response(ChangedAddress2, MappedAddress2)))).IsEqualTo(new DiscoveryRequest(ChangedAddress1));
-	}
-
-	[Test]
-	public async Task QueryReportsUnsupportedServerWithoutOtherAddressAsync()
-	{
-		await AssertEndsAsync(Start(DiscoveryScope.Query), Response(ServerAddress, MappedAddress1), BindingSucceeded with
-		{
-			FilteringBehavior = FilteringBehavior.UnsupportedServer,
-			OtherEndPoint = null
-		});
 	}
 
 	[Test]

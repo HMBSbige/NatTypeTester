@@ -77,46 +77,27 @@ public sealed class StunMessage5389Test
 	}
 
 	[Test]
-	[Arguments(RawStunMessage.UnknownFamily)]
-	[Arguments(RawStunMessage.IPv4FamilyWithIPv6Length)]
-	[Arguments(RawStunMessage.IPv6FamilyWithIPv4Length)]
-	public async Task MalformedAddressesAreIgnored(string malformed)
+	[MatrixDataSource]
+	public async Task MalformedAddressesAreIgnoredAsync(
+		[Matrix(RawStunMessage.UnknownFamily, RawStunMessage.IPv4FamilyWithIPv6Length, RawStunMessage.IPv6FamilyWithIPv4Length)] string malformed,
+		[Matrix] bool hasFallback)
 	{
 		StunMessage5389 message = RawStunMessage.Parse
 		(
 			(AttributeType.XorMappedAddress, malformed),
-			(AttributeType.MappedAddress, malformed),
+			(AttributeType.MappedAddress, hasFallback ? MappedAddressValue : malformed),
 			(AttributeType.OtherAddress, malformed),
-			(AttributeType.ChangedAddress, malformed)
+			(AttributeType.ChangedAddress, hasFallback ? ChangedAddressValue : malformed)
 		);
 
+		IPEndPoint? mapped = hasFallback ? MappedEndPoint : null;
+		IPEndPoint? changed = hasFallback ? ChangedEndPoint : null;
 		using (Assert.Multiple())
 		{
-			await Assert.That(message.GetXorMappedAddress()).IsNull();
-			await Assert.That(message.GetMappedAddress()).IsNull();
-			await Assert.That(message.GetOtherAddress()).IsNull();
-			await Assert.That(message.GetChangedAddress()).IsNull();
-		}
-	}
-
-	[Test]
-	[Arguments(RawStunMessage.UnknownFamily)]
-	[Arguments(RawStunMessage.IPv4FamilyWithIPv6Length)]
-	[Arguments(RawStunMessage.IPv6FamilyWithIPv4Length)]
-	public async Task MalformedAddressesFallBack(string malformed)
-	{
-		StunMessage5389 message = RawStunMessage.Parse
-		(
-			(AttributeType.XorMappedAddress, malformed),
-			(AttributeType.MappedAddress, MappedAddressValue),
-			(AttributeType.OtherAddress, malformed),
-			(AttributeType.ChangedAddress, ChangedAddressValue)
-		);
-
-		using (Assert.Multiple())
-		{
-			await Assert.That(message.GetXorMappedAddress()).IsEqualTo(MappedEndPoint);
-			await Assert.That(message.GetOtherAddress()).IsEqualTo(ChangedEndPoint);
+			await Assert.That(message.GetXorMappedAddress()).IsEqualTo(mapped);
+			await Assert.That(message.GetMappedAddress()).IsEqualTo(mapped);
+			await Assert.That(message.GetOtherAddress()).IsEqualTo(changed);
+			await Assert.That(message.GetChangedAddress()).IsEqualTo(changed);
 		}
 	}
 

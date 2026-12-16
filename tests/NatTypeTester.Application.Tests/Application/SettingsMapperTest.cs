@@ -1,4 +1,4 @@
-using System.Collections;
+using System.Reflection;
 
 namespace NatTypeTester.Application.Tests.Application;
 
@@ -29,20 +29,14 @@ public sealed class SettingsMapperTest
 
 		using (Assert.Multiple())
 		{
-			await Assert.That(PropertiesLeftAtDefault(config)).IsEmpty();
-			await Assert.That(restored).IsEqualTo(config);
-		}
-	}
+			// 每个配置项都要设成非默认值，否则漏掉的映射测不出来
+			AppConfig defaults = new AppConfig().Normalize();
+			foreach (PropertyInfo property in typeof(AppConfig).GetProperties())
+			{
+				await Assert.That(property.GetValue(config)).IsNotEquivalentTo(property.GetValue(defaults)).Because(property.Name);
+			}
 
-	// 新增配置项时这里也要设上非默认值，否则漏掉的映射测不出来
-	private static string[] PropertiesLeftAtDefault(AppConfig config)
-	{
-		AppConfig defaults = new AppConfig().Normalize();
-		return [.. typeof(AppConfig).GetProperties().Where(property => IsSame(property.GetValue(config), property.GetValue(defaults))).Select(static property => property.Name)];
-
-		static bool IsSame(object? x, object? y)
-		{
-			return x is IEnumerable first && y is IEnumerable second ? first.Cast<object>().SequenceEqual(second.Cast<object>()) : Equals(x, y);
+			await Assert.That(restored).IsEquivalentTo(config);
 		}
 	}
 }
