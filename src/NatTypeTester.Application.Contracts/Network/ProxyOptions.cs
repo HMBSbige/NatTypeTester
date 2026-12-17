@@ -2,11 +2,24 @@ namespace NatTypeTester.Application.Contracts.Network;
 
 public sealed record ProxyOptions
 {
-	public required ProxyType Type { get; init; }
+	public static ProxyOptions Direct { get; } = new(ProxyType.Plain, null, null);
 
-	public string? Server { get; init; }
+	private ProxyOptions(ProxyType type, string? server, ProxyCredential? credential)
+	{
+		Type = type;
+		Server = server;
+		Credential = credential;
+	}
 
-	public string? UserName { get; init; }
+	public ProxyType Type { get; }
 
-	public string? Password { get; init; }
+	public string? Server { get; }
+
+	public ProxyCredential? Credential { get; }
+
+	// 只保留影响连接的参数，未启用的设置不参与结果缓存比较。
+	public static ProxyOptions Create(ProxyType type, string? server, string? userName = null, string? password = null)
+	{
+		return type is ProxyType.Plain ? Direct : new ProxyOptions(type, server, ProxyCredential.Create(userName, password));
+	}
 }

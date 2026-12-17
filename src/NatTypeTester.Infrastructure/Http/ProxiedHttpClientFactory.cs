@@ -14,9 +14,9 @@ internal sealed class ProxiedHttpClientFactory(IHttpClientFactory httpClientFact
 	{
 		WebProxy webProxy = new($"socks5://{proxy.Server}");
 
-		if (!string.IsNullOrWhiteSpace(proxy.UserName))
+		if (proxy.Credential is { } credential)
 		{
-			webProxy.Credentials = new NetworkCredential(proxy.UserName, proxy.Password);
+			webProxy.Credentials = new NetworkCredential(credential.UserName, credential.Password);
 		}
 
 		return new SocketsHttpHandler { Proxy = webProxy, AutomaticDecompression = DecompressionMethods.All };

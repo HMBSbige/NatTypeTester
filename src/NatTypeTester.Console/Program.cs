@@ -205,13 +205,7 @@ StunTestInput BuildStunTestInput(ParseResult result)
 	{
 		StunServer = server,
 		LocalEndPoint = result.GetValue(localOption),
-		Proxy = new ProxyOptions
-		{
-			Type = proxy is not null ? ProxyType.Socks5 : ProxyType.Plain,
-			Server = proxy,
-			UserName = result.GetValue(proxyUserOption),
-			Password = result.GetValue(proxyPasswordOption)
-		},
+		Proxy = proxy is null ? ProxyOptions.Direct : ProxyOptions.Create(ProxyType.Socks5, proxy, result.GetValue(proxyUserOption), result.GetValue(proxyPasswordOption)),
 		SkipCertificateValidation = result.GetValue(skipCertOption)
 	};
 }

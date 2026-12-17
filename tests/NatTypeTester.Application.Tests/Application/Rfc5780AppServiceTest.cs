@@ -7,7 +7,7 @@ public sealed class Rfc5780AppServiceTest
 	private static readonly StunTestInput Input = new()
 	{
 		StunServer = "stun.example.com",
-		Proxy = new ProxyOptions { Type = ProxyType.Plain }
+		Proxy = ProxyOptions.Direct
 	};
 
 	// 只有 UDP 能测过滤行为，其他传输的综合测试只测 mapping
@@ -32,9 +32,29 @@ public sealed class Rfc5780AppServiceTest
 	}
 
 	[Test]
-	public Task InvalidSocks5AddressIsRejectedAsync(CancellationToken cancellationToken)
+	[Arguments("  ", "unused", null, null)]
+	[Arguments("user", null, "user", "")]
+	[Arguments(" user ", " password ", " user ", " password ")]
+	public async Task Socks5AuthenticationRequiresAUserNameAsync(string userName, string? password, string? expectedUserName, string? expectedPassword, CancellationToken cancellationToken)
 	{
-		StunTestInput input = Input with { Proxy = new ProxyOptions { Type = ProxyType.Socks5, Server = "/dw.[/[:114" } };
+		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
+		StunTestInput input = Input with { Proxy = ProxyOptions.Create(ProxyType.Socks5, "localhost", userName, password) };
+
+		await new Rfc5780AppService(tester).TestAsync(input, TransportType.Udp, StunTestType.Binding, cancellationToken: cancellationToken);
+
+		CallRecord call = await Assert.That(tester.Invocations).HasSingleItem();
+		StunTestRequest request = await Assert.That(call.Arguments.OfType<StunTestRequest>()).HasSingleItem();
+		ProxySettings proxy = await Assert.That(request.Proxy).IsNotNull();
+		await Assert.That(proxy.Credential?.UserName).IsEqualTo(expectedUserName);
+		await Assert.That(proxy.Credential?.Password).IsEqualTo(expectedPassword);
+	}
+
+	[Test]
+	[Arguments("/dw.[/[:114")]
+	[Arguments(null)]
+	public Task InvalidSocks5AddressIsRejectedAsync(string? server, CancellationToken cancellationToken)
+	{
+		StunTestInput input = Input with { Proxy = ProxyOptions.Create(ProxyType.Socks5, server) };
 		return AssertRejectedAsync<InputFailure.InvalidProxyAddress>(input, TransportType.Udp, StunTestType.Combining, cancellationToken);
 	}
 

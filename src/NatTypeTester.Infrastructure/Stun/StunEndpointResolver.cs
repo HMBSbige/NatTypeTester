@@ -60,8 +60,7 @@ internal static class StunEndpointResolver
 			return null;
 		}
 
-		// 与 HTTP 代理相同，填了用户名才认证
-		Socks5Credential? credential = string.IsNullOrWhiteSpace(proxy.UserName) ? null : new Socks5Credential(proxy.UserName, proxy.Password ?? string.Empty);
+		Socks5Credential? credential = proxy.Credential is { } auth ? new Socks5Credential(auth.UserName, auth.Password) : null;
 		IPAddress address = await ResolveAddressAsync(proxy.Server.Host, AddressFamily.Unspecified, cancellationToken);
 
 		return new Socks5Proxy(new IPEndPoint(address, proxy.Server.Port), credential);

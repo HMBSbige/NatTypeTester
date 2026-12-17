@@ -9,7 +9,7 @@ public sealed class StunServerListAppServiceTest
 		source.ReadFileLinesAsync(AnyArgs()).Returns(["stun.example.com:3478", "  ", "not a server", "STUN.EXAMPLE.COM", " stun.example.org:5349 ", "[::1]:3478"]);
 		StunServerListAppService service = new(source);
 
-		IReadOnlyList<string> servers = await service.LoadAsync(new LoadStunServerListInput { Uri = "servers.txt", Proxy = new ProxyOptions { Type = ProxyType.Plain } }, cancellationToken);
+		IReadOnlyList<string> servers = await service.LoadAsync(new LoadStunServerListInput { Uri = "servers.txt", Proxy = ProxyOptions.Direct }, cancellationToken);
 
 		await Assert.That(servers).IsEquivalentTo(["stun.example.com", "stun.example.org:5349", "[::1]"], CollectionOrdering.Matching);
 	}
@@ -23,7 +23,7 @@ public sealed class StunServerListAppServiceTest
 		LoadStunServerListInput input = new()
 		{
 			Uri = "servers.txt",
-			Proxy = new ProxyOptions { Type = ProxyType.Socks5, Server = "/dw.[/[:114" }
+			Proxy = ProxyOptions.Create(ProxyType.Socks5, "/dw.[/[:114")
 		};
 
 		IReadOnlyList<string> servers = await service.LoadAsync(input, cancellationToken);

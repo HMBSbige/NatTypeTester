@@ -4,7 +4,7 @@ public sealed class UpdateAppServiceTest
 {
 	private static readonly DateTimeOffset Now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-	private static readonly UpdateCheckInput Input = new() { Proxy = new ProxyOptions { Type = ProxyType.Plain } };
+	private static readonly UpdateCheckInput Input = new() { Proxy = ProxyOptions.Direct };
 
 	private readonly IUpdateCheckerMock _checker = IUpdateChecker.Mock();
 	private readonly FakeTimeProvider _time = new(Now);

@@ -29,7 +29,7 @@ internal static class InputParser
 		return proxyOptions.Type switch
 		{
 			ProxyType.Plain => null,
-			ProxyType.Socks5 when HostEndpoint.TryParse(proxyOptions.Server, NetworkConsts.DefaultSocks5Port, out HostEndpoint? server) => new ProxySettings(server, proxyOptions.UserName, proxyOptions.Password),
+			ProxyType.Socks5 when HostEndpoint.TryParse(proxyOptions.Server, NetworkConsts.DefaultSocks5Port, out HostEndpoint? server) => new ProxySettings(server, proxyOptions.Credential),
 			ProxyType.Socks5 => throw new UserFriendlyException(new InputFailure.InvalidProxyAddress())
 		};
 	}
