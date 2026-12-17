@@ -2,15 +2,14 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
-using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using NatTypeTester.Application.Contracts.Settings;
 using NatTypeTester.Domain.Shared.Localization;
 using NatTypeTester.Views.Controls;
-using NatTypeTester.Views.Infrastructure;
 using NatTypeTester.Views.Services;
 using NatTypeTester.Views.Views;
-using ReactiveUI.Primitives;
 using System.Net;
 
 namespace NatTypeTester.Application.Tests.Views;
@@ -36,7 +35,7 @@ public sealed class StartupTest(HeadlessSession session)
 			await Assert.That(row.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == hint)).IsFalse();
 
 			SelectableTextBlock value = row.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
-			Point point = value.TranslatePoint(new Rect(value.Bounds.Size).Center, window) ?? throw new InvalidOperationException();
+			Point point = CenterInWindow(value, window);
 			IHeadlessTouchPointer touch = window.TouchBegin(point);
 			window.TouchEnd(touch, point);
 			window.UpdateLayout();
@@ -50,7 +49,7 @@ public sealed class StartupTest(HeadlessSession session)
 		await InWindowAsync(static async (window, model) =>
 		{
 			Border warning = window.GetVisualDescendants().OfType<Border>().Single(static border => border.Classes.Contains("warningBanner"));
-			Button run = window.GetVisualDescendants().OfType<Button>().Single(static button => button.CommandParameter is StunTestType.Combining);
+			Button run = GetRunButton(window);
 
 			await Assert.That(warning.IsEffectivelyVisible).IsFalse();
 			await Assert.That(run.Command).IsSameReferenceAs(model.RFC5780.TestCommand);
@@ -66,9 +65,9 @@ public sealed class StartupTest(HeadlessSession session)
 	[Test]
 	public async Task AddressesShareVisibilityButCopyFullEndPointsAsync(CancellationToken cancellationToken)
 	{
-		await InWindowAsync(async (window, model) =>
+		await InWindowAsync(static async (window, _) =>
 		{
-			await model.ActiveTest.TestCommand.Execute(StunTestType.Combining).ToTask(cancellationToken);
+			Click(window, GetRunButton(window));
 			TestResultsView results = window.GetVisualDescendants().OfType<TestResultsView>().Single();
 			Button toggle = results.AddressVisibility;
 
@@ -84,18 +83,43 @@ public sealed class StartupTest(HeadlessSession session)
 			async Task CheckCopyAsync(string action, string expected)
 			{
 				Button copy = results.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == action);
-				copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+				Click(window, copy);
 				await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(expected);
 			}
 
-			await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyLocalEnd, "192.0.2.1:51234");
-			await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyPublicEnd, "[2001:db8::1]:62001");
+			try
+			{
+				await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyLocalEnd, "192.0.2.1:51234");
+				await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyPublicEnd, "[2001:db8::1]:62001");
+			}
+			finally
+			{
+				await clipboard.ClearAsync();
+			}
 
-			toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			Click(window, toggle);
 			await Assert.That(GetVisibleValues()).Contains("192.0.2.1:51234").And.Contains("[2001:db8::1]:62001");
-			toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+			Click(window, toggle);
 			await Assert.That(GetVisibleValues()).Contains("••••••••:51234").And.Contains("••••••••:62001");
 		}, cancellationToken);
+	}
+
+	private static Button GetRunButton(Window window)
+	{
+		return window.GetVisualDescendants().OfType<Button>().Single(static button => button.CommandParameter is StunTestType.Combining);
+	}
+
+	private static Point CenterInWindow(Control control, Window window)
+	{
+		return control.TranslatePoint(new Rect(control.Bounds.Size).Center, window) ?? throw new InvalidOperationException();
+	}
+
+	private static void Click(Window window, Button button)
+	{
+		window.UpdateLayout();
+		Point point = CenterInWindow(button, window);
+		window.MouseDown(point, MouseButton.Left);
+		window.MouseUp(point, MouseButton.Left);
 	}
 
 	private async Task InWindowAsync(Func<Window, MainWindowViewModel, Task> test, CancellationToken cancellationToken)
@@ -109,12 +133,19 @@ public sealed class StartupTest(HeadlessSession session)
 				LocalEndPoint = IPEndPoint.Parse("192.0.2.1:51234"),
 				PublicEndPoint = IPEndPoint.Parse("[2001:db8::1]:62001")
 			});
-			using ServiceProvider provider = new ServiceCollection().AddSingleton<IRfc5780AppService>(service).AddViews().BuildServiceProvider();
+			using ServiceProvider provider = new ServiceCollection()
+				.AddSingleton<IRfc5780AppService>(service)
+				.AddSingleton<IAppConfigWriter>(new FakeConfigManager(new AppConfig { Language = "en" }))
+				.AddSingleton<ILanguageService>(ILanguageService.Mock())
+				.AddViews()
+				.BuildServiceProvider();
+			MainWindowViewModel model = provider.GetRequiredService<MainWindowViewModel>();
+			model.Settings.ApplySettings(await provider.GetRequiredService<ISettingsAppService>().GetAsync(cancellationToken));
 			Window window = provider.GetRequiredService<ApplicationShell>().CreateMainWindow();
 			try
 			{
 				window.Show();
-				await test(window, provider.GetRequiredService<MainWindowViewModel>());
+				await test(window, model);
 				return true;
 			}
 			finally
