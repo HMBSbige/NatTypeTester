@@ -21,6 +21,7 @@ public sealed class AppConfigManagerTest : IDisposable
 			"""
 			{
 				"Language": "zh-Hans",
+				"IsAddressHidden": false,
 				"ProxyType": 1,
 				"ProxyServer": "127.0.0.1:1080",
 				"ProxyUser": "user",
@@ -45,6 +46,7 @@ public sealed class AppConfigManagerTest : IDisposable
 			new AppConfig
 			{
 				Language = "zh-Hans",
+				IsAddressHidden = false,
 				ProxyType = ProxyType.Socks5,
 				ProxyServer = "127.0.0.1:1080",
 				ProxyUser = "user",
@@ -113,7 +115,7 @@ public sealed class AppConfigManagerTest : IDisposable
 	public async Task PendingChangesAreFlushedOnDisposeAsync(CancellationToken cancellationToken)
 	{
 		AppConfigManager manager = Create(new FakeTimeProvider());
-		await manager.UpdateAsync(static config => config with { Language = "zh-Hans" }, cancellationToken);
+		await manager.UpdateAsync(static config => config with { IsAddressHidden = false }, cancellationToken);
 		bool isSavedBeforeDispose = File.Exists(ConfigPath);
 
 		manager.Dispose();
@@ -121,7 +123,7 @@ public sealed class AppConfigManagerTest : IDisposable
 		using (Assert.Multiple())
 		{
 			await Assert.That(isSavedBeforeDispose).IsFalse();
-			await Assert.That((await ReloadAsync(cancellationToken)).Language).IsEqualTo("zh-Hans");
+			await Assert.That((await ReloadAsync(cancellationToken)).IsAddressHidden).IsFalse();
 		}
 	}
 

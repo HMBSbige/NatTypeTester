@@ -10,6 +10,7 @@ public sealed class SettingsMapperTest
 		AppConfig config = new()
 		{
 			Language = "zh-Hans",
+			IsAddressHidden = false,
 			ProxyType = ProxyType.Socks5,
 			ProxyServer = "127.0.0.1:1080",
 			ProxyUser = "user",

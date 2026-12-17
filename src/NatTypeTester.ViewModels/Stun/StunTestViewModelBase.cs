@@ -1,38 +1,48 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 
 namespace NatTypeTester.ViewModels.Stun;
 
 public abstract partial class StunTestViewModelBase : ViewModelBase
 {
 	private readonly ILocalEndPointService _localEndPointService;
+	private readonly StunServerSettingsViewModel _stunServer;
 	private readonly ConnectionSettingsViewModel _connection;
 
-	[SuppressMessage("Usage", "CA2213", Justification = "RunTestAsync 通过 using 释放令牌源，此字段仅供取消命令访问。")]
+	[SuppressMessage("Usage", "CA2213", Justification = "TestAsync 通过 using 释放令牌源。")]
 	private CancellationTokenSource? _cts;
 
 	protected StunTestViewModelBase(ILocalEndPointService localEndPointService, StunServerSettingsViewModel stunServer, ConnectionSettingsViewModel connection)
 	{
 		_localEndPointService = localEndPointService;
-		StunServer = stunServer;
+		_stunServer = stunServer;
 		_connection = connection;
-		LocalEndPoints = [];
-
+		TestCommand.DisposeWith(Disposables);
 		CancelTestCommand.DisposeWith(Disposables);
+
+		this.WhenChanged(static viewModel => viewModel.LocalEnd).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
+		stunServer.WhenChanged(static viewModel => viewModel.CurrentStunServer).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
+		connection.Changed.Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
 	}
 
-	public StunServerSettingsViewModel StunServer { get; }
+	public abstract IPEndPoint? PublicEndPoint { get; }
 
-	[Reactive]
-	public partial string? PublicEndPoint { get; set; }
+	public abstract IPEndPoint? LocalEndPoint { get; }
+
+	public abstract bool HasResult { get; }
+
+	public abstract bool HasIssues { get; }
 
 	[Reactive]
 	public partial string? LocalEnd { get; set; }
 
 	[Reactive]
-	public partial IReadOnlyList<string> LocalEndPoints { get; private set; }
+	public partial IReadOnlyList<string> LocalEndPoints { get; private set; } = [];
 
-	[ObservableAsProperty(ReadOnly = false)]
-	public partial bool IsTesting { get; }
+	[Reactive(nameof(IsTesting))]
+	public partial StunTestType? CurrentTestType { get; private set; }
+
+	public bool IsTesting => CurrentTestType.HasValue;
 
 	public void RefreshLocalEndPoints()
 	{
@@ -45,24 +55,49 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 		}
 	}
 
-	// 子类在调用基类构造函数时还没有自己的命令，生成的字段又是基类私有的，所以由子类构造完命令后调用
-	protected void TrackTesting(IObservable<bool> isExecuting)
+	protected abstract Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken);
+
+	protected abstract void ClearCache();
+
+	protected abstract void ShowCachedResult();
+
+	private void OnInputChanged()
 	{
-		_isTestingHelper = isExecuting.ToProperty(this, static viewModel => viewModel.IsTesting).DisposeWith(Disposables);
+		CancelTest();
+		ClearCache();
+		ShowCachedResult();
 	}
 
-	protected async Task RunTestAsync(Func<StunTestInput, CancellationToken, Task> test, CancellationToken cancellationToken)
+	// Progress 将报告送回界面线程，已排队的旧报告不能覆盖最终结果或下一轮测试。
+	protected IProgress<T> CreateProgress<T>(Action<T> apply)
+	{
+		CancellationTokenSource? current = _cts;
+		return new Progress<T>(value =>
+		{
+			if (_cts == current && current is { IsCancellationRequested: false })
+			{
+				apply(value);
+			}
+		});
+	}
+
+	[ReactiveCommand]
+	private async Task TestAsync(StunTestType testType, CancellationToken cancellationToken = default)
 	{
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		_cts = cts;
 
 		try
 		{
-			await test(_connection.CreateStunTestInput(StunServer.CurrentStunServer, LocalEnd), cts.Token);
+			CurrentTestType = testType;
+			await RunTestAsync(_connection.CreateStunTestInput(_stunServer.CurrentStunServer, LocalEnd), testType, cts.Token);
 		}
 		finally
 		{
 			_cts = null;
+			// 只有完整结果进入缓存，取消或出错时不能将中间进度显示为已完成。
+			ShowCachedResult();
+			CurrentTestType = null;
 		}
 	}
 

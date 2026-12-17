@@ -1,0 +1,90 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:NatTypeTester.ViewModels"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:stun="using:NatTypeTester.Domain.Shared.Stun"
+    xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:ctl="using:NatTypeTester.Views.Controls"
+    xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
+    mc:Ignorable="d"
+    d:DesignWidth="420"
+    x:Class="NatTypeTester.Views.Views.TestConfigurationView"
+    x:DataType="vm:MainWindowViewModel"
+    d:DataContext="{x:Static design:DesignData.Main}">
+
+    <StackPanel Classes="form">
+        <Expander HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding TestConfiguration, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+            <Expander.Header>
+                <DockPanel Margin="0,12" HorizontalSpacing="{StaticResource FormSpacing}">
+                    <ic:FluentIcon Icon="Options" FontSize="20" VerticalAlignment="Center" />
+                    <StackPanel Classes="field">
+                        <TextBlock Text="{Binding TestConfiguration, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsLegacy}">
+                            <TextBlock.Text>
+                                <MultiBinding StringFormat="{}{0}  ·  {1}  ·  {2}">
+                                    <Binding Path="RFC5780" Source="{x:Static l:NatTypeTesterLanguage.Current}" />
+                                    <Binding Path="#Transport.SelectionBoxItem" />
+                                    <Binding Path="Settings.StunServer.CurrentStunServer" />
+                                </MultiBinding>
+                            </TextBlock.Text>
+                        </TextBlock>
+                        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsLegacy}">
+                            <TextBlock.Text>
+                                <MultiBinding StringFormat="{}{0}  ·  UDP  ·  {1}">
+                                    <Binding Path="RFC3489" Source="{x:Static l:NatTypeTesterLanguage.Current}" />
+                                    <Binding Path="Settings.StunServer.CurrentStunServer" />
+                                </MultiBinding>
+                            </TextBlock.Text>
+                        </TextBlock>
+                    </StackPanel>
+                </DockPanel>
+            </Expander.Header>
+            <StackPanel Classes="form" Grid.IsSharedSizeScope="True" IsEnabled="{Binding !ActiveTest.IsTesting}">
+                <ctl:FormRow Header="{Binding TestMode, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                    <ComboBox SelectedItem="{Binding IsLegacy}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="x:Boolean">
+                                <Panel>
+                                    <TextBlock Text="{Binding RFC5780, Source={x:Static l:NatTypeTesterLanguage.Current}}" IsVisible="{Binding !.}" />
+                                    <TextBlock Text="{Binding RFC3489Legacy, Source={x:Static l:NatTypeTesterLanguage.Current}}" IsVisible="{Binding}" />
+                                </Panel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                        <x:Boolean>False</x:Boolean>
+                        <x:Boolean>True</x:Boolean>
+                    </ComboBox>
+                </ctl:FormRow>
+                <ctl:FormRow Header="{Binding Transport, Source={x:Static l:NatTypeTesterLanguage.Current}}" IsEnabled="{Binding !IsLegacy}">
+                    <Panel>
+                        <ComboBox x:Name="Transport" IsVisible="{Binding !IsLegacy}"
+                                  SelectedValueBinding="{Binding Tag, DataType=ComboBoxItem}" SelectedValue="{Binding RFC5780.TransportType}">
+                            <ComboBoxItem Tag="{x:Static stun:TransportType.Udp}" Content="UDP" />
+                            <ComboBoxItem Tag="{x:Static stun:TransportType.Tcp}" Content="TCP" />
+                            <ComboBoxItem Tag="{x:Static stun:TransportType.Tls}" Content="TLS" />
+                            <ComboBoxItem Tag="{x:Static stun:TransportType.Dtls}" Content="DTLS" />
+                        </ComboBox>
+                        <ComboBox IsVisible="{Binding IsLegacy}" SelectedIndex="0">
+                            <ComboBoxItem Content="UDP" />
+                        </ComboBox>
+                    </Panel>
+                </ctl:FormRow>
+                <ctl:FormRow Header="{Binding StunServer, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                    <views:StunServerField DataContext="{Binding Settings.StunServer}" />
+                </ctl:FormRow>
+                <ctl:FormRow Header="{Binding LocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                    <views:LocalEndPointField DataContext="{Binding ActiveTest}" />
+                </ctl:FormRow>
+            </StackPanel>
+        </Expander>
+        <Border Classes="warningBanner" IsVisible="{Binding IsLegacy}">
+            <DockPanel>
+                <ic:FluentIcon Icon="Warning" />
+                <TextBlock Text="{Binding RFC3489Warning, Source={x:Static l:NatTypeTesterLanguage.Current}}" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -4,6 +4,8 @@ public static class ConfigurationConsts
 {
 	private const string ConfigFileName = "config.json";
 
+	public const bool DefaultIsAddressHidden = true;
+
 	public const bool DefaultAutoCheckUpdate = true;
 
 	public static readonly TimeSpan DefaultCheckUpdateInterval = TimeSpan.FromHours(24);

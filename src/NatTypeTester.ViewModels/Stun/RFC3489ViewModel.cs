@@ -1,35 +1,38 @@
+using System.Net;
+
 namespace NatTypeTester.ViewModels.Stun;
 
-public sealed partial class RFC3489ViewModel : StunTestViewModelBase
+public sealed partial class RFC3489ViewModel(IRfc3489AppService service, ILocalEndPointService localEndPointService, StunServerSettingsViewModel stunServer, ConnectionSettingsViewModel connection) : StunTestViewModelBase(localEndPointService, stunServer, connection)
 {
-	private readonly IRfc3489AppService _service;
+	private ClassicNatResult? _cachedResult;
 
-	public RFC3489ViewModel(IRfc3489AppService service, ILocalEndPointService localEndPointService, StunServerSettingsViewModel stunServer, ConnectionSettingsViewModel connection) : base(localEndPointService, stunServer, connection)
+	[Reactive(nameof(NatType), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
+	private partial ClassicNatResult? Result { get; set; }
+
+	public NatType NatType => Result?.NatType ?? NatType.Unknown;
+
+	public override IPEndPoint? PublicEndPoint => Result?.PublicEndPoint;
+
+	public override IPEndPoint? LocalEndPoint => Result?.LocalEndPoint;
+
+	public override bool HasResult => Result is not null;
+
+	public override bool HasIssues => Result is { NatType: NatType.Unknown or NatType.UnsupportedServer or NatType.UdpBlocked };
+
+	protected override async Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken)
 	{
-		_service = service;
-
-		TestClassicNatTypeCommand.DisposeWith(Disposables);
-		TrackTesting(TestClassicNatTypeCommand.IsExecuting);
+		ClassicNatResult result = await service.TestAsync(input, CreateProgress<ClassicNatResult>(state => Result = state), cancellationToken);
+		cancellationToken.ThrowIfCancellationRequested();
+		_cachedResult = result;
 	}
 
-	[Reactive]
-	public partial NatType NatType { get; set; }
-
-	[ReactiveCommand]
-	private Task TestClassicNatTypeAsync(CancellationToken cancellationToken = default)
+	protected override void ClearCache()
 	{
-		return RunTestAsync(async (input, token) =>
-		{
-			// 命令从界面线程开始执行，Progress 把报告送回界面线程
-			ClassicNatResult result = await _service.TestAsync(input, new Progress<ClassicNatResult>(ApplyResult), token);
-			ApplyResult(result);
-		}, cancellationToken);
+		_cachedResult = null;
 	}
 
-	private void ApplyResult(ClassicNatResult result)
+	protected override void ShowCachedResult()
 	{
-		NatType = result.NatType;
-		PublicEndPoint = result.PublicEndPoint?.ToString();
-		LocalEnd = result.LocalEndPoint?.ToString();
+		Result = _cachedResult;
 	}
 }

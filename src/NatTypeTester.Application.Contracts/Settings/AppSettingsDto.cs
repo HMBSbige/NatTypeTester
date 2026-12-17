@@ -4,6 +4,8 @@ public sealed record AppSettingsDto
 {
 	public required string? Language { get; init; }
 
+	public required bool IsAddressHidden { get; init; }
+
 	public required ProxyType ProxyType { get; init; }
 
 	public required string? ProxyServer { get; init; }

@@ -12,7 +12,10 @@ public class MainActivity : AvaloniaMainActivity
 {
 	public override void OnBackPressed()
 	{
-		MoveTaskToBack(true);
+		if (!App.TryGoBack())
+		{
+			MoveTaskToBack(true);
+		}
 	}
 }
 

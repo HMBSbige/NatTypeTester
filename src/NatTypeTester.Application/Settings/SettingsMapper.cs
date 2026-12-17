@@ -9,6 +9,7 @@ internal static class SettingsMapper
 			return new AppSettingsDto
 			{
 				Language = config.Language,
+				IsAddressHidden = config.IsAddressHidden,
 				ProxyType = config.ProxyType,
 				ProxyServer = config.ProxyServer,
 				ProxyUser = config.ProxyUser,
@@ -29,6 +30,7 @@ internal static class SettingsMapper
 			return config with
 			{
 				Language = settings.Language,
+				IsAddressHidden = settings.IsAddressHidden,
 				ProxyType = settings.ProxyType,
 				ProxyServer = settings.ProxyServer,
 				ProxyUser = settings.ProxyUser,

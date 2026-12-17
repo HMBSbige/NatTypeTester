@@ -13,8 +13,6 @@ internal static class DesignData
 
 	public static RFC5780ViewModel RFC5780 => Main.RFC5780;
 
-	public static RFC3489ViewModel RFC3489 => Main.RFC3489;
-
 	public static SettingsViewModel Settings => Main.Settings;
 
 	public static StunServerSettingsViewModel StunServer => Main.Settings.StunServer;
@@ -27,6 +25,7 @@ internal static class DesignData
 			new AppSettingsDto
 			{
 				Language = null,
+				IsAddressHidden = ConfigurationConsts.DefaultIsAddressHidden,
 				ProxyType = ProxyType.Plain,
 				ProxyServer = null,
 				ProxyUser = null,

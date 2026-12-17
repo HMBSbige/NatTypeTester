@@ -2,6 +2,11 @@ namespace NatTypeTester.Views;
 
 public class App : Avalonia.Application
 {
+	public static bool TryGoBack()
+	{
+		return AppLocator.Current.GetRequiredService<MainWindowViewModel>().TryGoBack();
+	}
+
 	public override void Initialize()
 	{
 		AvaloniaXamlLoader.Load(this);

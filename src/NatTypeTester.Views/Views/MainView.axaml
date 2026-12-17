@@ -5,6 +5,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="using:NatTypeTester.ViewModels"
     xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:contracts="using:NatTypeTester.Application.Contracts.Stun"
     xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
     xmlns:ic="using:FluentIcons.Avalonia"
     xmlns:design="using:NatTypeTester.Views.DesignViewModels"
@@ -15,48 +16,70 @@
     d:DataContext="{x:Static design:DesignData.Main}"
     IsEnabled="{Binding Settings.IsInitialized}">
     <UserControl.Styles>
-        <Style Selector="TabControl.nav > TabItem">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-        </Style>
-        <!-- 只选标签页自己的图标，不波及页面内容里的图标 -->
-        <Style Selector="TabControl.nav > TabItem > ic|FluentIcon">
+        <Style Selector="TextBlock.title">
             <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <Style Selector="TabControl.nav > TabItem:selected > ic|FluentIcon">
-            <Setter Property="IconVariant" Value="Filled" />
+        <Style Selector="Button.accent">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="MinWidth" Value="{StaticResource PrimaryActionMinWidth}" />
         </Style>
+        <ContainerQuery Name="page" Query="max-width:400">
+            <Style Selector="Button.accent">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinHeight" Value="40" />
+            </Style>
+        </ContainerQuery>
     </UserControl.Styles>
 
-    <!-- 页面里的样式按这里的宽度切换窄屏布局 -->
-    <TabControl Classes="nav" Container.Name="page" Container.Sizing="Width">
-        <!-- 三个页面平分整行，窄屏上也不用横向滚动 -->
-        <TabControl.ItemsPanel>
-            <ItemsPanelTemplate>
-                <WrapPanel ItemsAlignment="StretchAll" />
-            </ItemsPanelTemplate>
-        </TabControl.ItemsPanel>
-        <TabControl.PageTransition>
-            <CrossFade Duration="0:0:0.15" />
-        </TabControl.PageTransition>
-        <TabItem Header="{Binding RFC5780, Source={x:Static l:NatTypeTesterLanguage.Current}}">
-            <TabItem.Icon>
-                <ic:FluentIcon Icon="NetworkCheck" />
-            </TabItem.Icon>
-            <views:RFC5780View DataContext="{Binding RFC5780}" />
-        </TabItem>
-        <TabItem Header="{Binding RFC3489, Source={x:Static l:NatTypeTesterLanguage.Current}}">
-            <TabItem.Icon>
-                <ic:FluentIcon Icon="Globe" />
-            </TabItem.Icon>
-            <views:RFC3489View DataContext="{Binding RFC3489}" />
-        </TabItem>
-        <TabItem Header="{Binding Settings, Source={x:Static l:NatTypeTesterLanguage.Current}}">
-            <TabItem.Icon>
-                <ic:FluentIcon Icon="Settings" />
-            </TabItem.Icon>
-            <views:SettingsView DataContext="{Binding Settings}" />
-        </TabItem>
-    </TabControl>
+    <Grid RowDefinitions="Auto,*" Container.Name="page" Container.Sizing="Width">
+        <DockPanel Margin="16,12,16,0" Classes="toolbar" IsVisible="{Binding IsSettingsOpen}">
+            <Button x:Name="BackButton" Classes="icon" Click="GoBack"
+                    ToolTip.Tip="{Binding Back, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                    AutomationProperties.Name="{Binding Back, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                <ic:FluentIcon Icon="ArrowLeft" FontSize="20" />
+            </Button>
+            <TextBlock Classes="title" Text="{Binding Settings, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+        </DockPanel>
 
+        <Grid Grid.Row="1" RowDefinitions="*,Auto" IsVisible="{Binding !IsSettingsOpen}">
+            <ScrollViewer>
+                <StackPanel Classes="page">
+                    <views:TestConfigurationView />
+                    <views:TestResultsView />
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Row="1" Padding="{StaticResource ActionBarPadding}" BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" DataContext="{Binding ActiveTest}">
+                <DockPanel Classes="toolbar">
+                    <Button x:Name="SettingsButton" Classes="icon" Click="OpenSettings"
+                            ToolTip.Tip="{Binding Settings, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                            AutomationProperties.Name="{Binding Settings, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                        <ic:FluentIcon Icon="Settings" FontSize="20" />
+                    </Button>
+                    <Panel>
+                        <Button Classes="accent" Command="{Binding TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Combining}"
+                                IsVisible="{Binding !IsTesting}">
+                            <StackPanel Classes="iconText">
+                                <ic:FluentIcon Icon="Play" IsVisible="{Binding !HasResult}" />
+                                <ic:FluentIcon Icon="ArrowClockwise" IsVisible="{Binding HasResult}" />
+                                <TextBlock IsVisible="{Binding !HasResult}" Text="{Binding Test, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                                <TextBlock IsVisible="{Binding HasResult}" Text="{Binding Retest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Classes="iconText" HorizontalAlignment="Right" IsVisible="{Binding IsTesting}">
+                            <ProgressBar Theme="{StaticResource ProgressRing}" IsIndeterminate="{Binding IsTesting}"
+                                         Width="{StaticResource ProgressRingSize}" Height="{StaticResource ProgressRingSize}" />
+                            <Button Command="{Binding CancelTestCommand}" Content="{Binding Cancel, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                        </StackPanel>
+                    </Panel>
+                </DockPanel>
+            </Border>
+        </Grid>
+        <Panel Grid.Row="1" IsVisible="{Binding IsSettingsOpen}">
+            <views:SettingsView DataContext="{Binding Settings}" />
+        </Panel>
+    </Grid>
 </UserControl>

@@ -1,14 +1,19 @@
-using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.VisualTree;
+using DotNetCampus.Localizations;
+using FluentIcons.Common;
+using NatTypeTester.Application.Contracts.Stun;
 using NatTypeTester.Domain.Shared.Stun;
 using System.Windows.Input;
 
 namespace NatTypeTester.Views.Controls;
 
-[PseudoClasses(":untested", ":success", ":caution", ":critical")]
 public sealed partial class ResultRow : TemplatedControl
 {
-	private const string Placeholder = "—";
+	[GeneratedStyledProperty]
+	public partial Icon Icon { get; set; }
 
 	[GeneratedStyledProperty]
 	public partial string? Header { get; set; }
@@ -17,21 +22,59 @@ public sealed partial class ResultRow : TemplatedControl
 	public partial object? Value { get; set; }
 
 	[GeneratedDirectProperty]
-	public partial string ValueText { get; private set; } = Placeholder;
+	public partial string ValueText { get; private set; } = "—";
+
+	[GeneratedDirectProperty]
+	public partial string? Description { get; private set; }
+
+	[GeneratedDirectProperty]
+	public partial Icon ActionIcon { get; private set; } = Icon.Play;
+
+	[GeneratedStyledProperty]
+	public partial StunTestType? CurrentTestType { get; set; }
 
 	[GeneratedStyledProperty]
 	public partial ICommand? Command { get; set; }
 
 	[GeneratedStyledProperty]
-	public partial object? CommandParameter { get; set; }
+	public partial StunTestType? CommandParameter { get; set; }
 
 	// 单项测试按钮只有图标，提示和读屏名称都用它
 	[GeneratedStyledProperty]
 	public partial string? CommandName { get; set; }
 
-	public ResultRow()
+	protected override void OnTapped(TappedEventArgs e)
 	{
-		// 绑定给出的初始值和默认值一样是 null 时不会触发属性变更
+		base.OnTapped(e);
+		if (e is not { Handled: false, Pointer.Type: PointerType.Touch, Source: Visual source } ||
+			Description is null || source.FindAncestorOfType<Button>(includeSelf: true) is not null)
+		{
+			return;
+		}
+
+		Flyout explanation = new()
+		{
+			Content = new TextBlock { Text = Description, TextWrapping = TextWrapping.Wrap, MaxWidth = 260 }
+		};
+		explanation.ShowAt(this);
+		e.Handled = true;
+	}
+
+	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+	{
+		base.OnAttachedToVisualTree(e);
+		NatTypeTesterLanguage.CurrentChanged += OnLanguageChanged;
+		ApplyValue();
+	}
+
+	protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+	{
+		NatTypeTesterLanguage.CurrentChanged -= OnLanguageChanged;
+		base.OnDetachedFromVisualTree(e);
+	}
+
+	private void OnLanguageChanged(object? sender, EventArgs e)
+	{
 		ApplyValue();
 	}
 
@@ -39,7 +82,7 @@ public sealed partial class ResultRow : TemplatedControl
 	{
 		base.OnPropertyChanged(change);
 
-		if (change.Property == ValueProperty)
+		if (change.Property == ValueProperty || change.Property == CurrentTestTypeProperty || change.Property == CommandParameterProperty)
 		{
 			ApplyValue();
 		}
@@ -47,33 +90,41 @@ public sealed partial class ResultRow : TemplatedControl
 
 	private void ApplyValue()
 	{
-		ResultKind kind = Classify(Value);
-		ValueText = kind is ResultKind.Untested ? Placeholder : Value?.ToString() ?? Placeholder;
-		PseudoClasses.Set(":untested", kind is ResultKind.Untested);
-		PseudoClasses.Set(":success", kind is ResultKind.Success);
-		PseudoClasses.Set(":caution", kind is ResultKind.Caution);
-		PseudoClasses.Set(":critical", kind is ResultKind.Critical);
+		(string text, string? description) = GetResult(Value);
+		bool testing = CurrentTestType is { } current && (current is StunTestType.Combining || current == CommandParameter);
+		ValueText = testing ? NatTypeTesterLanguage.Current.Testing : text;
+		Description = testing ? null : description;
+		ActionIcon = description is null ? Icon.Play : Icon.ArrowClockwise;
 	}
 
-	// 颜色只表示这一项测试本身的结论：测出了结果、服务器不支持、测试失败；不评价 NAT 的好坏
-	private static ResultKind Classify(object? value)
+	private static (string Text, string? Description) GetResult(object? value)
 	{
+		const string endpointIndependent = "Endpoint-Independent";
+		const string addressDependent = "Address-Dependent";
+		const string addressAndPortDependent = "Address and Port-Dependent";
+
+		ILocalizedValues language = NatTypeTesterLanguage.Current;
 		return value switch
 		{
-			null or "" or BindingTestResult.Unknown or MappingBehavior.Unknown or FilteringBehavior.Unknown or FilteringBehavior.None or NatType.Unknown => ResultKind.Untested,
-			BindingTestResult.UnsupportedServer or MappingBehavior.UnsupportedServer or FilteringBehavior.UnsupportedServer or NatType.UnsupportedServer => ResultKind.Caution,
-			BindingTestResult.Fail or MappingBehavior.Fail or NatType.UdpBlocked => ResultKind.Critical,
-			BindingTestResult or MappingBehavior or FilteringBehavior or NatType => ResultKind.Success,
-			_ => ResultKind.Plain
+			BindingTestResult.UnsupportedServer or MappingBehavior.UnsupportedServer or FilteringBehavior.UnsupportedServer or NatType.UnsupportedServer => (language.UnsupportedServer, language.UnsupportedDescription),
+			BindingTestResult.Success => (language.TestSuccess, language.BindingSuccessDescription),
+			BindingTestResult.Fail => (language.TestFailed, language.BindingFailedDescription),
+			MappingBehavior.Fail => (language.TestFailed, language.MappingFailedDescription),
+			MappingBehavior.Direct => ("Direct", language.DirectDescription),
+			MappingBehavior.EndpointIndependent => (endpointIndependent, language.MappingIndependentDescription),
+			MappingBehavior.AddressDependent => (addressDependent, language.MappingAddressDescription),
+			MappingBehavior.AddressAndPortDependent => (addressAndPortDependent, language.MappingPortDescription),
+			FilteringBehavior.EndpointIndependent => (endpointIndependent, language.FilteringIndependentDescription),
+			FilteringBehavior.AddressDependent => (addressDependent, language.FilteringAddressDescription),
+			FilteringBehavior.AddressAndPortDependent => (addressAndPortDependent, language.FilteringPortDescription),
+			NatType.UdpBlocked => ("UDP Blocked", language.BindingFailedDescription),
+			NatType.OpenInternet => ("Open Internet", language.LegacyDescription),
+			NatType.SymmetricUdpFirewall => ("Symmetric UDP Firewall", language.LegacyDescription),
+			NatType.FullCone => ("Full Cone", language.LegacyDescription),
+			NatType.RestrictedCone => ("Restricted Cone", language.LegacyDescription),
+			NatType.PortRestrictedCone => ("Port-Restricted Cone", language.LegacyDescription),
+			NatType.Symmetric => ("Symmetric", language.LegacyDescription),
+			_ => ("—", null)
 		};
-	}
-
-	private enum ResultKind
-	{
-		Untested,
-		Plain,
-		Success,
-		Caution,
-		Critical
 	}
 }

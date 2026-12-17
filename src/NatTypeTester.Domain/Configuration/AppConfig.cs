@@ -5,6 +5,8 @@ public sealed record AppConfig
 {
 	public string? Language { get; init; }
 
+	public bool IsAddressHidden { get; init; } = ConfigurationConsts.DefaultIsAddressHidden;
+
 	public ProxyType ProxyType { get; init; }
 
 	public string? ProxyServer { get; init; }

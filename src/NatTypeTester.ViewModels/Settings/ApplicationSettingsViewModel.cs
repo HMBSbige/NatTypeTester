@@ -24,13 +24,18 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 	[Reactive]
 	public partial LanguageOptionViewModel? SelectedLanguage { get; set; }
 
+	[Reactive]
+	public partial bool IsAddressHidden { get; set; } = ConfigurationConsts.DefaultIsAddressHidden;
+
 	public bool CanOpenConfigDirectory => _launcher.CanOpenFolder;
 
 	internal void ApplySettings(AppSettingsDto settings)
 	{
 		SelectedLanguage = Languages.FirstOrDefault(language => language.CultureName == settings.Language) ?? Languages[0];
+		IsAddressHidden = settings.IsAddressHidden;
 
 		PersistSetting(_settingsAppService, this.WhenChanged(static viewModel => viewModel.SelectedLanguage).Map(static language => language?.CultureName), static (current, value) => current with { Language = value });
+		PersistSetting(_settingsAppService, this.WhenChanged(static viewModel => viewModel.IsAddressHidden), static (current, value) => current with { IsAddressHidden = value });
 
 		this.WhenChanged(static viewModel => viewModel.SelectedLanguage)
 			.KeepNotNull()

@@ -1,0 +1,165 @@
+<UserControl
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:NatTypeTester.ViewModels"
+    xmlns:views="using:NatTypeTester.Views.Views"
+    xmlns:contracts="using:NatTypeTester.Application.Contracts.Stun"
+    xmlns:ctl="using:NatTypeTester.Views.Controls"
+    xmlns:l="using:NatTypeTester.Domain.Shared.Localization"
+    xmlns:ic="using:FluentIcons.Avalonia"
+    xmlns:design="using:NatTypeTester.Views.DesignViewModels"
+    mc:Ignorable="d"
+    d:DesignWidth="420" d:DesignHeight="360"
+    x:Class="NatTypeTester.Views.Views.TestResultsView"
+    x:DataType="vm:MainWindowViewModel"
+    d:DataContext="{x:Static design:DesignData.Main}">
+    <UserControl.Styles>
+        <Style Selector="Button#AddressVisibility">
+            <Setter Property="ToolTip.Tip" Value="{Binding HideAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding HideAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+        </Style>
+        <Style Selector="Button#AddressVisibility.masked">
+            <Setter Property="ToolTip.Tip" Value="{Binding ShowAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding ShowAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+        </Style>
+        <Style Selector="Border.address">
+            <Setter Property="MinHeight" Value="48" />
+            <Setter Property="Padding" Value="16,8,12,8" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+        </Style>
+        <Style Selector="Border.address > DockPanel">
+            <Setter Property="HorizontalSpacing" Value="{StaticResource ToolbarSpacing}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.address > DockPanel > ic|FluentIcon">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.address SelectableTextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LetterSpacing" Value="0.3" />
+        </Style>
+        <ContainerQuery Name="page" Query="max-width:400">
+            <Style Selector="Border.address > DockPanel > ic|FluentIcon, ctl|ResultRow /template/ ic|FluentIcon#PART_Icon">
+                <Setter Property="IsVisible" Value="False" />
+            </Style>
+            <Style Selector="Border.address">
+                <Setter Property="Padding" Value="12,8,8,8" />
+            </Style>
+            <Style Selector="ctl|ResultRow">
+                <Setter Property="Padding" Value="12,8,8,8" />
+            </Style>
+            <Style Selector="ctl|ResultRow /template/ DockPanel#PART_Layout">
+                <Setter Property="HorizontalSpacing" Value="{StaticResource ToolbarSpacing}" />
+            </Style>
+            <Style Selector="ctl|ResultRow /template/ SelectableTextBlock#PART_Value">
+                <Setter Property="MaxWidth" Value="150" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
+    <StackPanel Classes="field">
+        <DockPanel Classes="toolbar" Margin="0,0,12,0" MinHeight="{StaticResource RowMinHeight}">
+            <Button x:Name="AddressVisibility" Classes="icon" DockPanel.Dock="Right" Click="ToggleAddressVisibility"
+                    Classes.masked="{Binding Settings.Application.IsAddressHidden}">
+                <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                        <Binding Path="ActiveTest.LocalEndPoint" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                        <Binding Path="ActiveTest.PublicEndPoint" Converter="{x:Static ObjectConverters.IsNotNull}" />
+                    </MultiBinding>
+                </Button.IsVisible>
+                <Panel>
+                    <ic:FluentIcon Icon="Eye" FontSize="18" IsVisible="{Binding Settings.Application.IsAddressHidden}" />
+                    <ic:FluentIcon Icon="EyeOff" FontSize="18" IsVisible="{Binding !Settings.Application.IsAddressHidden}" />
+                </Panel>
+            </Button>
+            <Panel DockPanel.Dock="Right" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" DataContext="{Binding ActiveTest}">
+                <StackPanel Classes="iconText" IsVisible="{Binding IsTesting}">
+                    <ic:FluentIcon Icon="ArrowSync" />
+                    <TextBlock FontSize="{StaticResource CaptionFontSize}" Text="{Binding Testing, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                </StackPanel>
+                <Panel IsVisible="{Binding !IsTesting}">
+                    <StackPanel Classes="iconText" IsVisible="{Binding !HasResult}">
+                        <ic:FluentIcon Icon="Link" />
+                        <TextBlock FontSize="{StaticResource CaptionFontSize}" Text="{Binding Ready, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                    </StackPanel>
+                    <StackPanel Classes="iconText" IsVisible="{Binding HasResult}">
+                        <ic:FluentIcon Icon="CheckmarkCircle" Foreground="{DynamicResource SystemFillColorSuccessBrush}" IsVisible="{Binding !HasIssues}" />
+                        <ic:FluentIcon Icon="Warning" Foreground="{DynamicResource SystemFillColorCautionBrush}" IsVisible="{Binding HasIssues}" />
+                        <TextBlock FontSize="{StaticResource CaptionFontSize}" Text="{Binding Completed, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                    </StackPanel>
+                </Panel>
+            </Panel>
+            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding TestResults, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+        </DockPanel>
+
+        <Border Classes="card">
+            <StackPanel>
+                <ctl:ResultRow Icon="ShieldCheckmark" Header="{Binding NatType, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                               Value="{Binding RFC3489.NatType}" CurrentTestType="{Binding RFC3489.CurrentTestType}" IsVisible="{Binding IsLegacy}" />
+                <StackPanel IsVisible="{Binding !IsLegacy}">
+                    <ctl:ResultRow Icon="Link" BorderThickness="0" Header="{Binding BindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                   Value="{Binding RFC5780.BindingTestResult}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
+                                   Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Binding}"
+                                   CommandName="{Binding RunBindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                    <ctl:ResultRow Icon="ArrowBidirectionalLeftRight" Header="{Binding MappingBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                   Value="{Binding RFC5780.MappingBehavior}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
+                                   Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Mapping}"
+                                   CommandName="{Binding RunMappingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                    <ctl:ResultRow Icon="ShieldCheckmark" Header="{Binding FilteringBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                   Value="{Binding RFC5780.FilteringBehavior}" CurrentTestType="{Binding RFC5780.CurrentTestType}" IsVisible="{Binding RFC5780.IsFilteringSupported}"
+                                   Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Filtering}"
+                                   CommandName="{Binding RunFilteringTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+                </StackPanel>
+
+                <Border Classes="address">
+                    <DockPanel>
+                        <ic:FluentIcon Icon="Desktop" />
+                        <TextBlock x:Name="LocalLabel" Text="{Binding LocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}" VerticalAlignment="Center" />
+                        <Button Classes="icon" DockPanel.Dock="Right" Click="CopyEndPoint" CommandParameter="{Binding ActiveTest.LocalEndPoint}"
+                                IsVisible="{Binding ActiveTest.LocalEndPoint, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                ToolTip.Tip="{Binding CopyLocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                AutomationProperties.Name="{Binding CopyLocalEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <ic:FluentIcon Icon="Copy" />
+                        </Button>
+                        <SelectableTextBlock AutomationProperties.LabeledBy="{Binding #LocalLabel}">
+                            <SelectableTextBlock.Text>
+                                <MultiBinding Converter="{x:Static views:TestResultsView.EndPointText}">
+                                    <Binding Path="ActiveTest.LocalEndPoint" />
+                                    <Binding Path="Settings.Application.IsAddressHidden" />
+                                </MultiBinding>
+                            </SelectableTextBlock.Text>
+                        </SelectableTextBlock>
+                    </DockPanel>
+                </Border>
+                <Border Classes="address">
+                    <DockPanel>
+                        <ic:FluentIcon Icon="Globe" />
+                        <TextBlock x:Name="PublicLabel" Text="{Binding PublicEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}" VerticalAlignment="Center" />
+                        <Button Classes="icon" DockPanel.Dock="Right" Click="CopyEndPoint" CommandParameter="{Binding ActiveTest.PublicEndPoint}"
+                                IsVisible="{Binding ActiveTest.PublicEndPoint, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                ToolTip.Tip="{Binding CopyPublicEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}"
+                                AutomationProperties.Name="{Binding CopyPublicEnd, Source={x:Static l:NatTypeTesterLanguage.Current}}">
+                            <ic:FluentIcon Icon="Copy" />
+                        </Button>
+                        <SelectableTextBlock AutomationProperties.LabeledBy="{Binding #PublicLabel}">
+                            <SelectableTextBlock.Text>
+                                <MultiBinding Converter="{x:Static views:TestResultsView.EndPointText}">
+                                    <Binding Path="ActiveTest.PublicEndPoint" />
+                                    <Binding Path="Settings.Application.IsAddressHidden" />
+                                </MultiBinding>
+                            </SelectableTextBlock.Text>
+                        </SelectableTextBlock>
+                    </DockPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

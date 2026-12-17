@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace NatTypeTester.ViewModels.Stun;
 
 public sealed partial class RFC5780ViewModel : StunTestViewModelBase
@@ -9,77 +11,71 @@ public sealed partial class RFC5780ViewModel : StunTestViewModelBase
 	{
 		_service = service;
 
-		DiscoveryNatTypeCommand.DisposeWith(Disposables);
-		TrackTesting(DiscoveryNatTypeCommand.IsExecuting);
-
-		IObservable<TransportType> transportType = this.WhenChanged(static viewModel => viewModel.TransportType);
-		_isFilteringSupportedHelper = transportType.Map(static transport => transport.SupportsFilteringTest).ToProperty(this, static viewModel => viewModel.IsFilteringSupported).DisposeWith(Disposables);
-		transportType
-			.Subscribe(transport => ApplySnapshot(_cachedResults.GetValueOrDefault(transport)))
+		this.WhenChanged(static viewModel => viewModel.TransportType)
+			.Subscribe(_ => ShowCachedResult())
 			.DisposeWith(Disposables);
 	}
 
-	[Reactive]
-	public partial BindingTestResult BindingTestResult { get; set; }
+	[Reactive(nameof(BindingTestResult), nameof(MappingBehavior), nameof(FilteringBehavior), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
+	private partial ResultSnapshot? Result { get; set; }
 
-	[Reactive]
-	public partial MappingBehavior MappingBehavior { get; set; }
+	public BindingTestResult BindingTestResult => Result?.BindingTestResult ?? BindingTestResult.Unknown;
 
-	[Reactive]
-	public partial FilteringBehavior FilteringBehavior { get; set; }
+	public MappingBehavior MappingBehavior => Result?.MappingBehavior ?? MappingBehavior.Unknown;
 
-	[Reactive]
+	public FilteringBehavior FilteringBehavior => Result?.FilteringBehavior ?? FilteringBehavior.Unknown;
+
+	public override IPEndPoint? PublicEndPoint => Result?.PublicEndPoint;
+
+	public override IPEndPoint? LocalEndPoint => Result?.LocalEndPoint;
+
+	public override bool HasResult => Result.HasValue;
+
+	public override bool HasIssues => Result is { BindingFailed: true } || BindingTestResult is BindingTestResult.Fail or BindingTestResult.UnsupportedServer ||
+		MappingBehavior is MappingBehavior.Fail or MappingBehavior.UnsupportedServer || FilteringBehavior is FilteringBehavior.UnsupportedServer;
+
+	[Reactive(nameof(IsFilteringSupported))]
 	public partial TransportType TransportType { get; set; }
 
-	[ObservableAsProperty(ReadOnly = true)]
-	public partial bool IsFilteringSupported { get; }
+	public bool IsFilteringSupported => TransportType.SupportsFilteringTest;
 
-	private readonly record struct ResultSnapshot(BindingTestResult BindingTestResult, MappingBehavior MappingBehavior, FilteringBehavior FilteringBehavior, string? PublicEndPoint, string? LocalEnd);
-
-	[ReactiveCommand]
-	private Task DiscoveryNatTypeAsync(StunTestType testType, CancellationToken cancellationToken = default)
+	protected override async Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken)
 	{
-		return RunTestAsync(async (input, token) =>
+		TransportType transport = TransportType;
+		IProgress<NatBehaviorResult> progress = CreateProgress<NatBehaviorResult>(state =>
 		{
-			TransportType transport = TransportType;
-			// 命令从界面线程开始执行，Progress 把报告送回界面线程
-			Progress<NatBehaviorResult> progress = new(state => ApplyAndCacheResult(state, transport, testType));
-
-			NatBehaviorResult result = await _service.TestAsync(input, transport, testType, progress, token);
-
-			ApplyAndCacheResult(result, transport, testType);
-		}, cancellationToken);
-	}
-
-	private void ApplyAndCacheResult(NatBehaviorResult result, TransportType transport, StunTestType testType)
-	{
-		ResultSnapshot existing = _cachedResults.GetValueOrDefault(transport) with
-		{
-			PublicEndPoint = result.PublicEndPoint?.ToString(),
-			LocalEnd = result.LocalEndPoint?.ToString()
-		};
-		ResultSnapshot snapshot = testType switch
-		{
-			StunTestType.Binding => existing with { BindingTestResult = result.BindingTestResult },
-			StunTestType.Mapping => existing with { MappingBehavior = result.MappingBehavior },
-			StunTestType.Filtering => existing with { FilteringBehavior = result.FilteringBehavior },
-			StunTestType.Combining => existing with
+			if (transport == TransportType)
 			{
-				BindingTestResult = result.BindingTestResult,
-				MappingBehavior = result.MappingBehavior,
-				FilteringBehavior = result.FilteringBehavior
+				Result = MergeResult(state, transport, testType);
 			}
-		};
-		_cachedResults[transport] = snapshot;
-		ApplySnapshot(snapshot);
+		});
+		NatBehaviorResult result = await _service.TestAsync(input, transport, testType, progress, cancellationToken);
+		cancellationToken.ThrowIfCancellationRequested();
+		_cachedResults[transport] = MergeResult(result, transport, testType);
 	}
 
-	private void ApplySnapshot(ResultSnapshot snapshot)
+	protected override void ClearCache()
 	{
-		BindingTestResult = snapshot.BindingTestResult;
-		MappingBehavior = snapshot.MappingBehavior;
-		FilteringBehavior = snapshot.FilteringBehavior;
-		PublicEndPoint = snapshot.PublicEndPoint;
-		LocalEnd = snapshot.LocalEnd;
+		_cachedResults.Clear();
 	}
+
+	protected override void ShowCachedResult()
+	{
+		Result = _cachedResults.TryGetValue(TransportType, out ResultSnapshot cached) ? cached : null;
+	}
+
+	private ResultSnapshot MergeResult(NatBehaviorResult result, TransportType transport, StunTestType testType)
+	{
+		ResultSnapshot previous = _cachedResults.GetValueOrDefault(transport);
+		// 单项映射、过滤测试也要先绑定，绑定失败时要显示异常，但不能覆盖独立的绑定测试结果。
+		return new ResultSnapshot(
+			testType is StunTestType.Combining or StunTestType.Binding ? result.BindingTestResult : previous.BindingTestResult,
+			testType is StunTestType.Combining or StunTestType.Mapping ? result.MappingBehavior : previous.MappingBehavior,
+			testType is StunTestType.Combining or StunTestType.Filtering ? result.FilteringBehavior : previous.FilteringBehavior,
+			result.PublicEndPoint,
+			result.LocalEndPoint,
+			result.BindingTestResult is BindingTestResult.Fail or BindingTestResult.UnsupportedServer);
+	}
+
+	private readonly record struct ResultSnapshot(BindingTestResult BindingTestResult, MappingBehavior MappingBehavior, FilteringBehavior FilteringBehavior, IPEndPoint? PublicEndPoint, IPEndPoint? LocalEndPoint, bool BindingFailed);
 }
