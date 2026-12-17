@@ -10,12 +10,17 @@ namespace NatTypeTester.Android;
 )]
 public class MainActivity : AvaloniaMainActivity
 {
-	public override void OnBackPressed()
+	protected override void OnCreate(Bundle? savedInstanceState)
 	{
-		if (!App.TryGoBack())
+		base.OnCreate(savedInstanceState);
+		// Avalonia 在基类初始化时接入新旧系统返回事件，先让当前页面处理返回。
+		BackRequested += (_, e) =>
 		{
-			MoveTaskToBack(true);
-		}
+			if (!e.Handled)
+			{
+				e.Handled = MoveTaskToBack(true);
+			}
+		};
 	}
 }
 

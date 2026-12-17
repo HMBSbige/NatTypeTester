@@ -5,9 +5,26 @@ namespace NatTypeTester.Views.Views;
 
 public partial class MainView : UserControl
 {
+	private TopLevel? _topLevel;
+
 	public MainView()
 	{
 		InitializeComponent();
+	}
+
+	protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+	{
+		base.OnAttachedToVisualTree(e);
+		_topLevel = TopLevel.GetTopLevel(this);
+		_topLevel?.BackRequested += GoBack;
+	}
+
+	protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+	{
+		_topLevel?.BackRequested -= GoBack;
+		_topLevel = null;
+
+		base.OnDetachedFromVisualTree(e);
 	}
 
 	private void OpenSettings(object? sender, RoutedEventArgs e)

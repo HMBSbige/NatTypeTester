@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using NatTypeTester.Application.Contracts.Settings;
 using NatTypeTester.Domain.Shared.Localization;
@@ -46,6 +47,26 @@ public sealed class StartupTest(HeadlessSession session)
 			window.TouchEnd(touch, point);
 			window.UpdateLayout();
 			await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == hint)).IsTrue();
+		}, cancellationToken);
+	}
+
+	[Test]
+	public async Task BackRequestOnlyClosesSettingsAsync(CancellationToken cancellationToken)
+	{
+		await InWindowAsync(static async (window, model) =>
+		{
+			MainView main = window.GetVisualDescendants().OfType<MainView>().Single();
+			Click(window, main.SettingsButton);
+			await Assert.That(model.IsSettingsOpen).IsTrue();
+
+			RoutedEventArgs back = new(TopLevel.BackRequestedEvent);
+			window.RaiseEvent(back);
+			await Assert.That(back.Handled).IsTrue();
+			await Assert.That(model.IsSettingsOpen).IsFalse();
+
+			RoutedEventArgs next = new(TopLevel.BackRequestedEvent);
+			window.RaiseEvent(next);
+			await Assert.That(next.Handled).IsFalse();
 		}, cancellationToken);
 	}
 
