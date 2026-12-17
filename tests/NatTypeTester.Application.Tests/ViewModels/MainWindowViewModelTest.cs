@@ -52,20 +52,21 @@ public sealed class MainWindowViewModelTest
 		service.TestAsync(AnyArgs()).Returns(() => response.Task);
 		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
 		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
-		using IDisposable errors = test.TestCommand.ThrownExceptions.Subscribe();
+		Task<Exception> notification = test.TestCommand.ThrownExceptions.FirstAsync(cancellationToken);
 		Task pending = test.TestCommand.Execute(StunTestType.Combining).ToTask(cancellationToken);
 
 		await Assert.That(test.IsTesting).IsTrue();
 		await Assert.That(test.CurrentTestType).IsEqualTo(StunTestType.Combining);
 		IProgress<NatBehaviorResult> progress = service.Invocations.Single().Arguments.OfType<IProgress<NatBehaviorResult>>().Single();
 		NatBehaviorResult binding = new() { BindingTestResult = BindingTestResult.Success };
-		Task<BindingTestResult> reported = test.WhenChanged(static viewModel => viewModel.BindingTestResult).Skip(1).Take(1).ToTask(cancellationToken);
+		Task<BindingTestResult> reported = test.WhenChanged(static viewModel => viewModel.BindingTestResult).Skip(1).FirstAsync(cancellationToken);
 		progress.Report(binding);
 		await Assert.That(await reported).IsEqualTo(BindingTestResult.Success);
 
 		await test.CancelTestCommand.Execute().ToTask(cancellationToken);
 		response.SetResult(binding);
-		await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+		OperationCanceledException? canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+		await Assert.That(await notification).IsSameReferenceAs(canceled);
 		await Assert.That(test.IsTesting).IsFalse();
 		await Assert.That(test.HasResult).IsFalse();
 		await Assert.That(test.BindingTestResult).IsEqualTo(BindingTestResult.Unknown);
