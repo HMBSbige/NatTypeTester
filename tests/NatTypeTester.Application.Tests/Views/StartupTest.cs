@@ -4,23 +4,20 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NatTypeTester.Domain.Shared.Localization;
 using NatTypeTester.Views.Controls;
 using NatTypeTester.Views.Infrastructure;
 using NatTypeTester.Views.Services;
 using NatTypeTester.Views.Views;
-using ReactiveUI;
 using ReactiveUI.Primitives;
-using ReactiveUI.Primitives.Concurrency;
-using Splat;
 using System.Net;
 
 namespace NatTypeTester.Application.Tests.Views;
 
 [NotInParallel]
-public sealed class StartupTest
+[ClassDataSource<HeadlessSession>(Shared = SharedType.PerTestSession)]
+public sealed class StartupTest(HeadlessSession session)
 {
 	[Test]
 	public async Task ProtocolTermsUseLocalizedHintsAsync(CancellationToken cancellationToken)
@@ -101,51 +98,29 @@ public sealed class StartupTest
 		}, cancellationToken);
 	}
 
-	private static async Task InWindowAsync(Func<Window, MainWindowViewModel, Task> test, CancellationToken cancellationToken)
+	private async Task InWindowAsync(Func<Window, MainWindowViewModel, Task> test, CancellationToken cancellationToken)
 	{
-		IDependencyResolver locator = AppLocator.GetLocator();
-		ISequencer mainThreadScheduler = RxSchedulers.MainThreadScheduler;
-
-		try
+		await session.DispatchAsync(async () =>
 		{
-			await using HeadlessUnitTestSession session = HeadlessUnitTestSession.StartNew(typeof(StartupTest), AvaloniaTestIsolationLevel.PerTest);
-
-			await session.Dispatch(async () =>
+			IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
+			service.TestAsync(AnyArgs()).Returns(new NatBehaviorResult
 			{
-				RxSchedulers.MainThreadScheduler = AvaloniaScheduler.For(Dispatcher.UIThread);
-				IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
-				service.TestAsync(AnyArgs()).Returns(new NatBehaviorResult
-				{
-					BindingTestResult = BindingTestResult.Success,
-					LocalEndPoint = IPEndPoint.Parse("192.0.2.1:51234"),
-					PublicEndPoint = IPEndPoint.Parse("[2001:db8::1]:62001")
-				});
-				using ServiceProvider provider = new ServiceCollection().AddSingleton<IRfc5780AppService>(service).AddViews().BuildServiceProvider();
-				Window window = provider.GetRequiredService<ApplicationShell>().CreateMainWindow();
-				try
-				{
-					window.Show();
-					await test(window, provider.GetRequiredService<MainWindowViewModel>());
-					return true;
-				}
-				finally
-				{
-					window.Close();
-				}
-			}, cancellationToken);
-		}
-		finally
-		{
-			RxSchedulers.MainThreadScheduler = mainThreadScheduler;
-			AppLocator.SetLocator(locator);
-		}
-	}
-
-	// HeadlessUnitTestSession 按名称反射查找这个方法
-	public static AppBuilder BuildAvaloniaApp()
-	{
-		return AppBuilder.Configure<App>()
-			.UseHeadless(new AvaloniaHeadlessPlatformOptions())
-			.UseNatTypeTesterApp();
+				BindingTestResult = BindingTestResult.Success,
+				LocalEndPoint = IPEndPoint.Parse("192.0.2.1:51234"),
+				PublicEndPoint = IPEndPoint.Parse("[2001:db8::1]:62001")
+			});
+			using ServiceProvider provider = new ServiceCollection().AddSingleton<IRfc5780AppService>(service).AddViews().BuildServiceProvider();
+			Window window = provider.GetRequiredService<ApplicationShell>().CreateMainWindow();
+			try
+			{
+				window.Show();
+				await test(window, provider.GetRequiredService<MainWindowViewModel>());
+				return true;
+			}
+			finally
+			{
+				window.Close();
+			}
+		}, cancellationToken);
 	}
 }
