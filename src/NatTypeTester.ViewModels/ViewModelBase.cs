@@ -9,6 +9,8 @@ public abstract class ViewModelBase : ReactiveObject, IDisposable
 
 	protected MultipleDisposable Disposables { get; } = [];
 
+	protected CancellationToken LifetimeToken => _lifetime.Token;
+
 	protected void PersistSetting<T>(ISettingsAppService settings, IObservable<T> source, Func<AppSettingsDto, T, AppSettingsDto> update)
 	{
 		RunLatest(source.Skip(1).Unique(), (value, cancellationToken) => settings.UpdateAsync(current => update(current, value), cancellationToken));
@@ -24,7 +26,7 @@ public abstract class ViewModelBase : ReactiveObject, IDisposable
 
 	protected void Forget(Func<CancellationToken, Task> taskFactory)
 	{
-		_ = RunAsync(taskFactory, _lifetime.Token);
+		_ = RunAsync(taskFactory, LifetimeToken);
 	}
 
 	// 不是由自身取消引起的取消异常（例如请求超时）也交给全局处理

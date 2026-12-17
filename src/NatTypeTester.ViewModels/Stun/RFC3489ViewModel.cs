@@ -21,6 +21,7 @@ public sealed partial class RFC3489ViewModel(IRfc3489AppService service, ILocalE
 
 	protected override async Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken)
 	{
+		Result = null;
 		ClassicNatResult result = await service.TestAsync(input, CreateProgress<ClassicNatResult>(state => Result = state), cancellationToken);
 		cancellationToken.ThrowIfCancellationRequested();
 		_cachedResult = result;

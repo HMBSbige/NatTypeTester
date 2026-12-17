@@ -73,6 +73,52 @@ public sealed class MainWindowViewModelTest
 	}
 
 	[Test]
+	public async Task ConnectionChangesInvalidateOnlyAffectedResultsAsync(CancellationToken cancellationToken)
+	{
+		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
+		service.TestAsync(AnyArgs()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
+		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		MainWindowViewModel main = provider.GetRequiredService<MainWindowViewModel>();
+		RFC5780ViewModel test = main.RFC5780;
+
+		test.TransportType = TransportType.Tls;
+		await test.TestCommand.Execute(StunTestType.Binding).ToTask(cancellationToken);
+		test.TransportType = TransportType.Udp;
+		await test.TestCommand.Execute(StunTestType.Binding).ToTask(cancellationToken);
+		main.Settings.Connection.ProxyServer = "localhost:1080";
+		main.Settings.Connection.SkipCertificateValidation = true;
+		await Assert.That(test.HasResult).IsTrue();
+		test.TransportType = TransportType.Tls;
+		await Assert.That(test.HasResult).IsFalse();
+		test.TransportType = TransportType.Udp;
+		await Assert.That(test.HasResult).IsTrue();
+		main.Settings.Connection.ProxyType = ProxyType.Socks5;
+		await Assert.That(test.HasResult).IsFalse();
+		await test.TestCommand.Execute(StunTestType.Binding).ToTask(cancellationToken);
+		main.Settings.Connection.ProxyPassword = "unused";
+		await Assert.That(test.HasResult).IsTrue();
+		main.Settings.Connection.ProxyUser = "user";
+		await Assert.That(test.HasResult).IsFalse();
+	}
+
+	[Test]
+	public async Task FailedPrerequisiteBelongsToTheRequestedRowAsync(CancellationToken cancellationToken)
+	{
+		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
+		service.TestAsync(Any(), TransportType.Udp, StunTestType.Mapping, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Fail });
+		service.TestAsync(Any(), TransportType.Udp, StunTestType.Binding, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
+		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
+
+		await test.TestCommand.Execute(StunTestType.Mapping).ToTask(cancellationToken);
+		await test.TestCommand.Execute(StunTestType.Binding).ToTask(cancellationToken);
+		await Assert.That(test.BindingTestResult).IsEqualTo(BindingTestResult.Success);
+		await Assert.That(test.MappingBindingFailure).IsEqualTo(BindingTestResult.Fail);
+		await Assert.That(test.FilteringBindingFailure).IsNull();
+		await Assert.That(test.HasIssues).IsTrue();
+	}
+
+	[Test]
 	public async Task SingleTestsUpdateOnlyTheirRowAndCurrentTransportAsync(CancellationToken cancellationToken)
 	{
 		NatBehaviorResult first = new()

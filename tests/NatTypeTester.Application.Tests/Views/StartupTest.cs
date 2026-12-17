@@ -25,7 +25,13 @@ public sealed class StartupTest(HeadlessSession session)
 		{
 			CultureInfo chinese = CultureInfo.GetCultureInfo("zh-Hans");
 			using NatTypeTesterLanguageScope scope = new(chinese, chinese);
-			ResultRow row = new() { Header = NatTypeTesterLanguage.Current.MappingBehavior, Value = MappingBehavior.EndpointIndependent };
+			ResultRow row = new()
+			{
+				Header = NatTypeTesterLanguage.Current.MappingBehavior,
+				CurrentTestType = StunTestType.Combining,
+				CommandParameter = StunTestType.Mapping,
+				Value = MappingBehavior.EndpointIndependent
+			};
 			window.Content = row;
 			window.UpdateLayout();
 

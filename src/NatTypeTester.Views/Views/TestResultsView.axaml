@@ -110,11 +110,12 @@
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Binding}"
                                    CommandName="{Binding RunBindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                     <ctl:ResultRow Icon="ArrowBidirectionalLeftRight" Header="{Binding MappingBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                                   Value="{Binding RFC5780.MappingBehavior}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
+                                   Value="{Binding RFC5780.MappingBehavior}" BindingFailure="{Binding RFC5780.MappingBindingFailure}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Mapping}"
                                    CommandName="{Binding RunMappingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                     <ctl:ResultRow Icon="ShieldCheckmark" Header="{Binding FilteringBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                                   Value="{Binding RFC5780.FilteringBehavior}" CurrentTestType="{Binding RFC5780.CurrentTestType}" IsVisible="{Binding RFC5780.IsFilteringSupported}"
+                                   Value="{Binding RFC5780.FilteringBehavior}" BindingFailure="{Binding RFC5780.FilteringBindingFailure}"
+                                   CurrentTestType="{Binding RFC5780.CurrentTestType}" IsVisible="{Binding RFC5780.IsFilteringSupported}"
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Filtering}"
                                    CommandName="{Binding RunFilteringTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                 </StackPanel>

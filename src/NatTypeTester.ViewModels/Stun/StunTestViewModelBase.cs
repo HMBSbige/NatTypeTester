@@ -22,7 +22,13 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 
 		this.WhenChanged(static viewModel => viewModel.LocalEnd).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
 		stunServer.WhenChanged(static viewModel => viewModel.CurrentStunServer).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
-		connection.Changed.Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
+		connection.Changed
+			.Map(_ => connection.CreateProxyOptions())
+			.StartWith(connection.CreateProxyOptions())
+			.Unique()
+			.Skip(1)
+			.Subscribe(_ => OnInputChanged())
+			.DisposeWith(Disposables);
 	}
 
 	public abstract IPEndPoint? PublicEndPoint { get; }
@@ -84,7 +90,7 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 	[ReactiveCommand]
 	private async Task TestAsync(StunTestType testType, CancellationToken cancellationToken = default)
 	{
-		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, LifetimeToken);
 		_cts = cts;
 
 		try
@@ -102,7 +108,7 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 	}
 
 	[ReactiveCommand]
-	private void CancelTest()
+	protected void CancelTest()
 	{
 		_cts?.Cancel();
 	}

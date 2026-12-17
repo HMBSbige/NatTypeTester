@@ -2,6 +2,8 @@ namespace NatTypeTester.ViewModels.Settings;
 
 public sealed partial class ConnectionSettingsViewModel(ISettingsAppService settingsAppService) : ViewModelBase
 {
+	private static readonly ProxyOptions Direct = new() { Type = ProxyType.Plain };
+
 	[Reactive]
 	public partial ProxyType ProxyType { get; set; }
 
@@ -34,13 +36,13 @@ public sealed partial class ConnectionSettingsViewModel(ISettingsAppService sett
 
 	internal ProxyOptions CreateProxyOptions()
 	{
-		return new ProxyOptions
+		if (ProxyType is ProxyType.Plain)
 		{
-			Type = ProxyType,
-			Server = ProxyServer,
-			UserName = ProxyUser,
-			Password = ProxyPassword
-		};
+			return Direct;
+		}
+
+		string? user = string.IsNullOrWhiteSpace(ProxyUser) ? null : ProxyUser;
+		return new ProxyOptions { Type = ProxyType, Server = ProxyServer, UserName = user, Password = user is null ? null : ProxyPassword };
 	}
 
 	internal StunTestInput CreateStunTestInput(string stunServer, string? localEndPoint)

@@ -21,6 +21,9 @@ public sealed partial class ResultRow : TemplatedControl
 	[GeneratedStyledProperty]
 	public partial object? Value { get; set; }
 
+	[GeneratedStyledProperty]
+	public partial BindingTestResult? BindingFailure { get; set; }
+
 	[GeneratedDirectProperty]
 	public partial string ValueText { get; private set; } = "—";
 
@@ -82,7 +85,7 @@ public sealed partial class ResultRow : TemplatedControl
 	{
 		base.OnPropertyChanged(change);
 
-		if (change.Property == ValueProperty || change.Property == CurrentTestTypeProperty || change.Property == CommandParameterProperty)
+		if (change.Property == ValueProperty || change.Property == BindingFailureProperty || change.Property == CurrentTestTypeProperty || change.Property == CommandParameterProperty)
 		{
 			ApplyValue();
 		}
@@ -90,14 +93,19 @@ public sealed partial class ResultRow : TemplatedControl
 
 	private void ApplyValue()
 	{
-		(string text, string? description) = GetResult(Value);
-		bool testing = CurrentTestType is { } current && (current is StunTestType.Combining || current == CommandParameter);
-		ValueText = testing ? NatTypeTesterLanguage.Current.Testing : text;
-		Description = testing ? null : description;
-		ActionIcon = description is null ? Icon.Play : Icon.ArrowClockwise;
+		(string Text, string Description)? result = GetResult(BindingFailure ?? Value);
+		bool testing = CurrentTestType switch
+		{
+			null => false,
+			StunTestType.Combining => result is null,
+			_ => CurrentTestType == CommandParameter
+		};
+		ValueText = testing ? NatTypeTesterLanguage.Current.Testing : result?.Text ?? "—";
+		Description = testing ? null : result?.Description;
+		ActionIcon = result is null ? Icon.Play : Icon.ArrowClockwise;
 	}
 
-	private static (string Text, string? Description) GetResult(object? value)
+	private static (string Text, string Description)? GetResult(object? value)
 	{
 		const string endpointIndependent = "Endpoint-Independent";
 		const string addressDependent = "Address-Dependent";
@@ -124,7 +132,7 @@ public sealed partial class ResultRow : TemplatedControl
 			NatType.RestrictedCone => ("Restricted Cone", language.LegacyDescription),
 			NatType.PortRestrictedCone => ("Port-Restricted Cone", language.LegacyDescription),
 			NatType.Symmetric => ("Symmetric", language.LegacyDescription),
-			_ => ("—", null)
+			_ => null
 		};
 	}
 }
