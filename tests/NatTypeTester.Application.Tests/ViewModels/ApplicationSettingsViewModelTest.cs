@@ -1,4 +1,5 @@
 using NatTypeTester.ViewModels.Settings;
+using ReactiveUI.Primitives;
 
 namespace NatTypeTester.Application.Tests.ViewModels;
 
@@ -12,7 +13,7 @@ public sealed class ApplicationSettingsViewModelTest
 		{
 			first.ApplySettings(await settings.GetAsync(cancellationToken));
 			await Assert.That(first.IsAddressHidden).IsTrue();
-			first.IsAddressHidden = false;
+			await first.ToggleAddressVisibilityCommand.Execute().ToTask(cancellationToken);
 		}
 
 		using ApplicationSettingsViewModel next = new(settings, ILauncherService.Mock(), ILanguageService.Mock());

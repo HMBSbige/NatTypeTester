@@ -33,35 +33,25 @@ public class App : Avalonia.Application
 
 	public override void OnFrameworkInitializationCompleted()
 	{
-		IServiceProvider serviceProvider = AppLocator.Current.GetRequiredService<IServiceProvider>();
-		ApplicationShell shell = serviceProvider.GetRequiredService<ApplicationShell>();
+		static T CreateRoot<T>(T root) where T : Control
+		{
+			ApplicationShell shell = AppLocator.Current.GetRequiredService<ApplicationShell>();
+			return shell.Register(root, AppLocator.Current.GetRequiredService<MainWindowViewModel>());
+		}
 
 		if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
 		{
-			desktop.MainWindow = shell.CreateMainWindow();
-			ScheduleStartupTasks(serviceProvider);
+			desktop.MainWindow = CreateRoot(new MainWindow());
 		}
 		else if (ApplicationLifetime is IActivityApplicationLifetime activity)
 		{
-			activity.MainViewFactory = () =>
-			{
-				MainView mainView = shell.CreateMainView();
-				ScheduleStartupTasks(serviceProvider);
-				return mainView;
-			};
+			activity.MainViewFactory = () => CreateRoot(new MainView());
 		}
 		else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
 		{
-			singleViewPlatform.MainView = shell.CreateMainView();
-			ScheduleStartupTasks(serviceProvider);
+			singleViewPlatform.MainView = CreateRoot(new MainView());
 		}
 
 		base.OnFrameworkInitializationCompleted();
-	}
-
-	private static void ScheduleStartupTasks(IServiceProvider serviceProvider)
-	{
-		MainWindowViewModel mainViewModel = serviceProvider.GetRequiredService<MainWindowViewModel>();
-		Dispatcher.UIThread.Post(mainViewModel.RunStartupTasks, DispatcherPriority.Loaded);
 	}
 }

@@ -67,7 +67,7 @@
 
     <StackPanel Classes="field">
         <DockPanel Classes="toolbar" Margin="0,0,12,0" MinHeight="{StaticResource RowMinHeight}">
-            <Button x:Name="AddressVisibility" Classes="icon" DockPanel.Dock="Right" Click="ToggleAddressVisibility"
+            <Button x:Name="AddressVisibility" Classes="icon" DockPanel.Dock="Right" Command="{Binding Settings.Application.ToggleAddressVisibilityCommand}"
                     Classes.masked="{Binding Settings.Application.IsAddressHidden}">
                 <Button.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.Or}">
@@ -103,19 +103,18 @@
         <Border Classes="card">
             <StackPanel>
                 <ctl:ResultRow Icon="ShieldCheckmark" Header="{Binding NatType, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                               Value="{Binding RFC3489.NatType}" CurrentTestType="{Binding RFC3489.CurrentTestType}" IsVisible="{Binding IsLegacy}" />
+                               State="{Binding RFC3489.NatTypeRow}" IsVisible="{Binding IsLegacy}" />
                 <StackPanel IsVisible="{Binding !IsLegacy}">
                     <ctl:ResultRow Icon="Link" BorderThickness="0" Header="{Binding BindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                                   Value="{Binding RFC5780.BindingTestResult}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
+                                   State="{Binding RFC5780.BindingRow}"
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Binding}"
                                    CommandName="{Binding RunBindingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                     <ctl:ResultRow Icon="ArrowBidirectionalLeftRight" Header="{Binding MappingBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                                   Value="{Binding RFC5780.MappingBehavior}" BindingFailure="{Binding RFC5780.MappingBindingFailure}" CurrentTestType="{Binding RFC5780.CurrentTestType}"
+                                   State="{Binding RFC5780.MappingRow}"
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Mapping}"
                                    CommandName="{Binding RunMappingTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                     <ctl:ResultRow Icon="ShieldCheckmark" Header="{Binding FilteringBehavior, Source={x:Static l:NatTypeTesterLanguage.Current}}"
-                                   Value="{Binding RFC5780.FilteringBehavior}" BindingFailure="{Binding RFC5780.FilteringBindingFailure}"
-                                   CurrentTestType="{Binding RFC5780.CurrentTestType}" IsVisible="{Binding RFC5780.IsFilteringSupported}"
+                                   State="{Binding RFC5780.FilteringRow}" IsVisible="{Binding RFC5780.IsFilteringSupported}"
                                    Command="{Binding RFC5780.TestCommand}" CommandParameter="{x:Static contracts:StunTestType.Filtering}"
                                    CommandName="{Binding RunFilteringTest, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
                 </StackPanel>

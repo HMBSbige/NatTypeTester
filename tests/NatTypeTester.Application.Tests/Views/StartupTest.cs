@@ -8,11 +8,11 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
-using NatTypeTester.Application.Contracts.Settings;
 using NatTypeTester.Domain.Shared.Localization;
 using NatTypeTester.Views.Controls;
 using NatTypeTester.Views.Services;
 using NatTypeTester.Views.Views;
+using ReactiveUI.Primitives;
 using System.Net;
 
 namespace NatTypeTester.Application.Tests.Views;
@@ -26,24 +26,26 @@ public sealed class StartupTest(HeadlessSession session)
 	{
 		await InWindowAsync(static async (window, _) =>
 		{
-			CultureInfo chinese = CultureInfo.GetCultureInfo("zh-Hans");
-			using NatTypeTesterLanguageScope scope = new(chinese, chinese);
-			ResultRow row = new()
-			{
-				Header = NatTypeTesterLanguage.Current.MappingBehavior,
-				CurrentTestType = StunTestType.Combining,
-				CommandParameter = StunTestType.Mapping,
-				Value = MappingBehavior.EndpointIndependent
-			};
-			window.Content = row;
-			window.UpdateLayout();
+			CultureInfo english = CultureInfo.GetCultureInfo("en");
+			using NatTypeTesterLanguageScope scope = new(english, english);
+			ResultRow row = window.GetVisualDescendants().OfType<ResultRow>().Single(static row => row.CommandParameter is StunTestType.Mapping);
+			Button run = row.GetVisualDescendants().OfType<Button>().Single();
+			FluentIcon icon = await Assert.That(run.Content as FluentIcon).IsNotNull();
+			await Assert.That(icon.Icon).IsEqualTo(Icon.Play);
+			Click(window, run);
+			await Assert.That(icon.Icon).IsEqualTo(Icon.ArrowClockwise);
 
-			await Assert.That(row.ValueText).IsEqualTo("Endpoint-Independent");
+			SelectableTextBlock value = row.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+			await Assert.That(value.Text).IsEqualTo("Endpoint-Independent");
+			await Assert.That(AutomationProperties.GetHelpText(value)).IsEqualTo(NatTypeTesterLanguage.Current.MappingIndependentDescription);
+			CultureInfo chinese = CultureInfo.GetCultureInfo("zh-Hans");
+			NatTypeTesterLanguage.SetCurrent(chinese, chinese);
+			window.UpdateLayout();
 			string hint = NatTypeTesterLanguage.Current.MappingIndependentDescription;
+			await Assert.That(AutomationProperties.GetHelpText(value)).IsEqualTo(hint);
 			await Assert.That(row.GetVisualDescendants().OfType<Control>().Any(control => Equals(ToolTip.GetTip(control), hint))).IsTrue();
 			await Assert.That(row.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == hint)).IsFalse();
 
-			SelectableTextBlock value = row.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
 			Point point = CenterInWindow(value, window);
 			IHeadlessTouchPointer touch = window.TouchBegin(point);
 			window.TouchEnd(touch, point);
@@ -111,7 +113,7 @@ public sealed class StartupTest(HeadlessSession session)
 			IClipboard clipboard = await Assert.That(window.Clipboard).IsNotNull();
 			async Task<FluentIcon> CheckCopyAsync(string action, string expected)
 			{
-				Button copy = results.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == action);
+				Button copy = GetCopyButton(window, action);
 				Click(window, copy);
 				await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(expected);
 				FluentIcon icon = await Assert.That(copy.Content as FluentIcon).IsNotNull();
@@ -137,6 +139,33 @@ public sealed class StartupTest(HeadlessSession session)
 		}, cancellationToken);
 	}
 
+	[Test]
+	public async Task OnlyCurrentCopyFailureShowsNotificationAsync(CancellationToken cancellationToken)
+	{
+		TaskCompletionSource<bool> pending = new();
+		IClipboardServiceMock clipboard = IClipboardService.Mock();
+		clipboard.TrySetTextAsync("192.0.2.1:51234").Returns(() => pending.Task);
+		clipboard.TrySetTextAsync("[2001:db8::1]:62001").Returns(false);
+		INotificationServiceMock notifications = INotificationService.Mock();
+
+		await InWindowAsync(async (window, _) =>
+		{
+			Click(window, GetRunButton(window));
+			Click(window, GetCopyButton(window, NatTypeTesterLanguage.Current.CopyLocalEnd));
+			Click(window, GetCopyButton(window, NatTypeTesterLanguage.Current.CopyPublicEnd));
+			notifications.Show(AnyArgs()).WasCalled(Times.Once);
+			pending.SetResult(false);
+			await Task.Yield();
+			clipboard.TrySetTextAsync("192.0.2.1:51234").WasCalled(Times.Once);
+			notifications.Show(AnyArgs()).WasCalled(Times.Once);
+		}, cancellationToken, services => services.AddSingleton<IClipboardService>(clipboard).AddSingleton<INotificationService>(notifications));
+	}
+
+	private static Button GetCopyButton(Window window, string name)
+	{
+		return window.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == name);
+	}
+
 	private static Button GetRunButton(Window window)
 	{
 		return window.GetVisualDescendants().OfType<Button>().Single(static button => button.CommandParameter is StunTestType.Combining);
@@ -155,7 +184,7 @@ public sealed class StartupTest(HeadlessSession session)
 		window.MouseUp(point, MouseButton.Left);
 	}
 
-	private async Task InWindowAsync(Func<Window, MainWindowViewModel, Task> test, CancellationToken cancellationToken)
+	private async Task InWindowAsync(Func<Window, MainWindowViewModel, Task> test, CancellationToken cancellationToken, Action<IServiceCollection>? configure = null)
 	{
 		await session.DispatchAsync(async () =>
 		{
@@ -163,21 +192,24 @@ public sealed class StartupTest(HeadlessSession session)
 			service.TestAsync(AnyArgs()).Returns(new NatBehaviorResult
 			{
 				BindingTestResult = BindingTestResult.Success,
+				MappingBehavior = MappingBehavior.EndpointIndependent,
 				LocalEndPoint = IPEndPoint.Parse("192.0.2.1:51234"),
 				PublicEndPoint = IPEndPoint.Parse("[2001:db8::1]:62001")
 			});
-			using ServiceProvider provider = new ServiceCollection()
+			IServiceCollection services = new ServiceCollection()
 				.AddSingleton<IRfc5780AppService>(service)
+				.AddSingleton<IUpdateAppService>(IUpdateAppService.Mock())
 				.AddSingleton<IAppConfigWriter>(new FakeConfigManager(new AppConfig { Language = "en" }))
-				.AddSingleton<ILanguageService>(ILanguageService.Mock())
-				.AddViews()
-				.BuildServiceProvider();
+				.AddSingleton<ILanguageService>(ILanguageService.Mock());
+			configure?.Invoke(services);
+			using ServiceProvider provider = services.AddViews().BuildServiceProvider();
 			MainWindowViewModel model = provider.GetRequiredService<MainWindowViewModel>();
-			model.Settings.ApplySettings(await provider.GetRequiredService<ISettingsAppService>().GetAsync(cancellationToken));
-			Window window = provider.GetRequiredService<ApplicationShell>().CreateMainWindow();
+			Window window = provider.GetRequiredService<ApplicationShell>().Register(new MainWindow(), model);
 			try
 			{
 				window.Show();
+				await model.Settings.WhenChanged(static settings => settings.IsInitialized).Where(static ready => ready).FirstAsync(cancellationToken);
+				window.UpdateLayout();
 				await test(window, model);
 				return true;
 			}

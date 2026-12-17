@@ -42,6 +42,7 @@ public sealed class CompositionTest
 		services.AddViewModels();
 
 		services.AddSingleton<ILauncherService>(ILauncherService.Mock());
+		services.AddSingleton<IClipboardService>(IClipboardService.Mock());
 		services.AddSingleton<INotificationService>(INotificationService.Mock());
 		services.AddSingleton<ILanguageService>(ILanguageService.Mock());
 

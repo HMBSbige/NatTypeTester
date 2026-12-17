@@ -31,7 +31,7 @@ public partial class MainView : UserControl
 	{
 		if (DataContext is MainWindowViewModel model)
 		{
-			model.IsSettingsOpen = true;
+			model.OpenSettings();
 			BackButton.Focus();
 		}
 	}

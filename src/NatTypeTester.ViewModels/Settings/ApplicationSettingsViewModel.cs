@@ -13,6 +13,7 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 		_languageService = languageService;
 
 		OpenConfigDirectoryCommand.DisposeWith(Disposables);
+		ToggleAddressVisibilityCommand.DisposeWith(Disposables);
 	}
 
 	public IReadOnlyList<LanguageOptionViewModel> Languages { get; } =
@@ -25,7 +26,7 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 	public partial LanguageOptionViewModel? SelectedLanguage { get; set; }
 
 	[Reactive]
-	public partial bool IsAddressHidden { get; set; } = ConfigurationConsts.DefaultIsAddressHidden;
+	public partial bool IsAddressHidden { get; private set; } = ConfigurationConsts.DefaultIsAddressHidden;
 
 	public bool CanOpenConfigDirectory => _launcher.CanOpenFolder;
 
@@ -43,6 +44,12 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 			.SwitchTo()
 			.Subscribe(cultures => _languageService.Apply(cultures.Ui, cultures.Format), static exception => RxState.DefaultExceptionHandler.OnNext(exception))
 			.DisposeWith(Disposables);
+	}
+
+	[ReactiveCommand]
+	private void ToggleAddressVisibility()
+	{
+		IsAddressHidden = !IsAddressHidden;
 	}
 
 	[ReactiveCommand]

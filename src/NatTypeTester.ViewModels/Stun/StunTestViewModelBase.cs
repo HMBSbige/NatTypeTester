@@ -20,6 +20,11 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 		TestCommand.DisposeWith(Disposables);
 		CancelTestCommand.DisposeWith(Disposables);
 
+		this.WhenChanged(static viewModel => viewModel.CurrentTestType).Skip(1).Subscribe(_ => RaiseRowsChanged()).DisposeWith(Disposables);
+		Signal.FromEventPattern(static handler => NatTypeTesterLanguage.CurrentChanged += handler, static handler => NatTypeTesterLanguage.CurrentChanged -= handler)
+			.Subscribe(_ => RaiseRowsChanged())
+			.DisposeWith(Disposables);
+
 		this.WhenChanged(static viewModel => viewModel.LocalEnd).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
 		stunServer.WhenChanged(static viewModel => viewModel.CurrentStunServer).Skip(1).Subscribe(_ => OnInputChanged()).DisposeWith(Disposables);
 		connection.Changed
@@ -66,6 +71,20 @@ public abstract partial class StunTestViewModelBase : ViewModelBase
 	protected abstract void ClearCache();
 
 	protected abstract void ShowCachedResult();
+
+	protected abstract void RaiseRowsChanged();
+
+	protected ResultRowState Present(ResultRowState result, StunTestType? row = null)
+	{
+		// 综合测试逐行显示已返回的结果，单项重测则暂时隐藏该行的旧结果。
+		bool testing = CurrentTestType switch
+		{
+			null => false,
+			StunTestType.Combining => !result.HasResult,
+			_ => CurrentTestType == row
+		};
+		return testing ? new(NatTypeTesterLanguage.Current.Testing, null, result.HasResult) : result;
+	}
 
 	private void OnInputChanged()
 	{

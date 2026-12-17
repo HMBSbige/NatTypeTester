@@ -1,6 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:stun="using:NatTypeTester.ViewModels.Stun"
         xmlns:ctl="using:NatTypeTester.Views.Controls">
     <Styles.Resources>
         <Thickness x:Key="PageMargin">16</Thickness>
@@ -201,14 +202,14 @@
                                     Command="{TemplateBinding Command}" CommandParameter="{TemplateBinding CommandParameter}"
                                     ToolTip.Tip="{TemplateBinding CommandName}" AutomationProperties.Name="{TemplateBinding CommandName}"
                                     IsVisible="{TemplateBinding Command, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <ic:FluentIcon Icon="{TemplateBinding ActionIcon}" />
+                                <ic:FluentIcon Icon="{TemplateBinding State, Converter={x:Static ctl:ResultRow.ActionIcon}}" />
                             </Button>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource ToolbarSpacing}" Background="Transparent"
-                                  ToolTip.Tip="{TemplateBinding Description}">
+                                  DataContext="{TemplateBinding State}" x:DataType="stun:ResultRowState" ToolTip.Tip="{Binding Description}">
                                 <TextBlock x:Name="PART_Header" Text="{TemplateBinding Header}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <SelectableTextBlock x:Name="PART_Value" Grid.Column="1" VerticalAlignment="Center" TextAlignment="Right"
-                                                     Text="{TemplateBinding ValueText}" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="210"
-                                                     AutomationProperties.LabeledBy="{Binding #PART_Header}" AutomationProperties.HelpText="{TemplateBinding Description}" />
+                                                     Text="{Binding Text}" FontWeight="SemiBold" TextWrapping="Wrap" MaxWidth="210"
+                                                     AutomationProperties.LabeledBy="{Binding #PART_Header}" AutomationProperties.HelpText="{Binding Description}" />
                             </Grid>
                         </DockPanel>
                     </Border>

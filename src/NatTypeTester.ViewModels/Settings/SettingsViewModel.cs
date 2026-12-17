@@ -1,7 +1,10 @@
 namespace NatTypeTester.ViewModels.Settings;
 
-public sealed partial class SettingsViewModel(ApplicationSettingsViewModel application, ConnectionSettingsViewModel connection, StunServerSettingsViewModel stunServer, UpdateSettingsViewModel update) : ViewModelBase
+public sealed partial class SettingsViewModel(ApplicationSettingsViewModel application, ConnectionSettingsViewModel connection, StunServerSettingsViewModel stunServer, UpdateSettingsViewModel update,
+	ISettingsAppService settingsAppService) : ViewModelBase
 {
+	private bool _initializationStarted;
+
 	public ApplicationSettingsViewModel Application { get; } = application;
 
 	public ConnectionSettingsViewModel Connection { get; } = connection;
@@ -28,8 +31,20 @@ public sealed partial class SettingsViewModel(ApplicationSettingsViewModel appli
 		IsInitialized = true;
 	}
 
-	public void StartAutoCheck()
+	public void Initialize()
 	{
+		if (_initializationStarted || IsInitialized)
+		{
+			return;
+		}
+
+		_initializationStarted = true;
+		Forget(InitializeAsync);
+	}
+
+	private async Task InitializeAsync(CancellationToken cancellationToken)
+	{
+		ApplySettings(await settingsAppService.GetAsync(cancellationToken));
 		Update.StartAutoCheck();
 	}
 }

@@ -12,6 +12,7 @@ public static class ViewsServiceCollectionExtensions
 		services.AddViewModels();
 
 		services.TryAddSingleton<INotificationService, NotificationService>();
+		services.TryAddSingleton<IClipboardService, ClipboardService>();
 		services.TryAddSingleton<ILauncherService, LauncherService>();
 		services.TryAddSingleton<ILanguageService, LanguageService>();
 		services.TryAddSingleton<NotificationExceptionHandler>();

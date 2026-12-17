@@ -1,5 +1,4 @@
 using Avalonia.Data.Converters;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
@@ -25,23 +24,15 @@ public partial class TestResultsView : UserControl
 		InitializeComponent();
 	}
 
-	private void ToggleAddressVisibility(object? sender, RoutedEventArgs e)
-	{
-		if (DataContext is MainWindowViewModel { Settings.Application: { } settings })
-		{
-			settings.IsAddressHidden = !settings.IsAddressHidden;
-		}
-	}
-
 	protected override void OnUnloaded(RoutedEventArgs e)
 	{
 		_copyFeedback?.Dispose();
 		base.OnUnloaded(e);
 	}
 
-	private async void CopyEndPoint(object? sender, RoutedEventArgs e)
+	private void CopyEndPoint(object? sender, RoutedEventArgs e)
 	{
-		if (sender is not Button { CommandParameter: IPEndPoint endPoint, Content: FluentIcon icon } button)
+		if (DataContext is not MainWindowViewModel model || sender is not Button { CommandParameter: IPEndPoint endPoint, Content: FluentIcon icon } button)
 		{
 			return;
 		}
@@ -51,35 +42,20 @@ public partial class TestResultsView : UserControl
 		_copyFeedback = feedback;
 		// ReSharper disable once AccessToDisposedClosure
 		button.GetPropertyChangedObservable(Button.CommandParameterProperty).Subscribe(_ => feedback.Dispose()).DisposeWith(feedback);
-		bool copied = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard && await TryCopyAsync(clipboard, endPoint);
-		if (feedback.IsDisposed)
-		{
-			return;
-		}
+		model.CopyEndPointCommand.Execute(endPoint)
+			.ObserveOn(RxSchedulers.MainThreadScheduler)
+			.Subscribe(copied =>
+			{
+				if (!copied)
+				{
+					feedback.Dispose();
+					return;
+				}
 
-		if (copied)
-		{
-			icon.Icon = Icon.Checkmark;
-			Scope.Create(() => icon.Icon = Icon.Copy).DisposeWith(feedback);
-			DispatcherTimer.RunOnce(feedback.Dispose, TimeSpan.FromSeconds(1.5)).DisposeWith(feedback);
-			return;
-		}
-
-		feedback.Dispose();
-		AppLocator.Current.GetRequiredService<INotificationService>().Show(NatTypeTesterLanguage.Current.Error, NatTypeTesterLanguage.Current.ClipboardFailed, AppNotificationType.Error);
-	}
-
-	private static async Task<bool> TryCopyAsync(IClipboard clipboard, IPEndPoint endPoint)
-	{
-		try
-		{
-			await clipboard.SetTextAsync(endPoint.ToString());
-			return true;
-		}
-		catch (Exception)
-		{
-			// 剪贴板被占用时，各平台抛出的异常类型不同。
-			return false;
-		}
+				icon.Icon = Icon.Checkmark;
+				Scope.Create(() => icon.Icon = Icon.Copy).DisposeWith(feedback);
+				DispatcherTimer.RunOnce(feedback.Dispose, TimeSpan.FromSeconds(1.5)).DisposeWith(feedback);
+			})
+			.DisposeWith(feedback);
 	}
 }

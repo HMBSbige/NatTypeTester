@@ -6,10 +6,10 @@ public sealed partial class RFC3489ViewModel(IRfc3489AppService service, ILocalE
 {
 	private ClassicNatResult? _cachedResult;
 
-	[Reactive(nameof(NatType), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
+	[Reactive(nameof(NatTypeRow), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
 	private partial ClassicNatResult? Result { get; set; }
 
-	public NatType NatType => Result?.NatType ?? NatType.Unknown;
+	public ResultRowState NatTypeRow => Present(ResultRowState.From(Result?.NatType ?? NatType.Unknown));
 
 	public override IPEndPoint? PublicEndPoint => Result?.PublicEndPoint;
 
@@ -18,6 +18,11 @@ public sealed partial class RFC3489ViewModel(IRfc3489AppService service, ILocalE
 	public override bool HasResult => Result is not null;
 
 	public override bool HasIssues => Result is { NatType: NatType.Unknown or NatType.UnsupportedServer or NatType.UdpBlocked };
+
+	protected override void RaiseRowsChanged()
+	{
+		this.RaisePropertyChanged(nameof(NatTypeRow));
+	}
 
 	protected override async Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken)
 	{

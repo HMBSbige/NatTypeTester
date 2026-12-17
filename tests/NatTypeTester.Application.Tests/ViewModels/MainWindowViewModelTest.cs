@@ -1,4 +1,5 @@
 using NatTypeTester.Application.Contracts.Settings;
+using NatTypeTester.Domain.Shared.Localization;
 using NatTypeTester.ViewModels.Stun;
 using ReactiveUI.Primitives;
 using System.Net;
@@ -31,7 +32,7 @@ public sealed class MainWindowViewModelTest
 		await Assert.That(main.ActiveTest.LocalEndPoint).IsEqualTo(local);
 		await Assert.That(main.ActiveTest.HasIssues).IsTrue();
 
-		main.IsSettingsOpen = true;
+		main.OpenSettings();
 		await Assert.That(main.TryGoBack()).IsTrue();
 		await Assert.That(main.TryGoBack()).IsFalse();
 		await Assert.That(main.ActiveTest).IsSameReferenceAs(main.RFC3489);
@@ -59,9 +60,10 @@ public sealed class MainWindowViewModelTest
 		await Assert.That(test.CurrentTestType).IsEqualTo(StunTestType.Combining);
 		IProgress<NatBehaviorResult> progress = service.Invocations.Single().Arguments.OfType<IProgress<NatBehaviorResult>>().Single();
 		NatBehaviorResult binding = new() { BindingTestResult = BindingTestResult.Success };
-		Task<BindingTestResult> reported = test.WhenChanged(static viewModel => viewModel.BindingTestResult).Skip(1).FirstAsync(cancellationToken);
+		Task<ResultRowState> reported = test.WhenChanged(static viewModel => viewModel.BindingRow).Skip(1).FirstAsync(cancellationToken);
 		progress.Report(binding);
-		await Assert.That(await reported).IsEqualTo(BindingTestResult.Success);
+		await Assert.That((await reported).Text).IsEqualTo(NatTypeTesterLanguage.Current.TestSuccess);
+		await Assert.That(test.MappingRow.Text).IsEqualTo(NatTypeTesterLanguage.Current.Testing);
 
 		await test.CancelTestCommand.Execute().ToTask(cancellationToken);
 		response.SetResult(binding);
@@ -69,7 +71,7 @@ public sealed class MainWindowViewModelTest
 		await Assert.That(await notification).IsSameReferenceAs(canceled);
 		await Assert.That(test.IsTesting).IsFalse();
 		await Assert.That(test.HasResult).IsFalse();
-		await Assert.That(test.BindingTestResult).IsEqualTo(BindingTestResult.Unknown);
+		await Assert.That(test.BindingRow.HasResult).IsFalse();
 	}
 
 	[Test]
@@ -112,9 +114,9 @@ public sealed class MainWindowViewModelTest
 
 		await test.TestCommand.Execute(StunTestType.Mapping).ToTask(cancellationToken);
 		await test.TestCommand.Execute(StunTestType.Binding).ToTask(cancellationToken);
-		await Assert.That(test.BindingTestResult).IsEqualTo(BindingTestResult.Success);
-		await Assert.That(test.MappingBindingFailure).IsEqualTo(BindingTestResult.Fail);
-		await Assert.That(test.FilteringBindingFailure).IsNull();
+		await Assert.That(test.BindingRow.Text).IsEqualTo(NatTypeTesterLanguage.Current.TestSuccess);
+		await Assert.That(test.MappingRow.Description).IsEqualTo(NatTypeTesterLanguage.Current.BindingFailedDescription);
+		await Assert.That(test.FilteringRow.HasResult).IsFalse();
 		await Assert.That(test.HasIssues).IsTrue();
 	}
 
@@ -145,9 +147,9 @@ public sealed class MainWindowViewModelTest
 		test.TransportType = TransportType.Udp;
 		await Assert.That(test.HasIssues).IsTrue();
 		await Assert.That(test.LocalEndPoint).IsEqualTo(second.LocalEndPoint);
-		await Assert.That(test.BindingTestResult).IsEqualTo(first.BindingTestResult);
-		await Assert.That(test.MappingBehavior).IsEqualTo(second.MappingBehavior);
-		await Assert.That(test.FilteringBehavior).IsEqualTo(first.FilteringBehavior);
+		await Assert.That(test.BindingRow.Text).IsEqualTo(NatTypeTesterLanguage.Current.TestSuccess);
+		await Assert.That(test.MappingRow.Description).IsEqualTo(NatTypeTesterLanguage.Current.MappingFailedDescription);
+		await Assert.That(test.FilteringRow.Text).IsEqualTo("Address-Dependent");
 
 		test.LocalEnd = "127.0.0.1:0";
 		await Assert.That(test.HasResult).IsFalse();
@@ -165,6 +167,7 @@ public sealed class MainWindowViewModelTest
 			.AddSingleton<IStunServerListAppService>(IStunServerListAppService.Mock())
 			.AddSingleton<IUpdateAppService>(IUpdateAppService.Mock())
 			.AddSingleton<ILauncherService>(ILauncherService.Mock())
+			.AddSingleton<IClipboardService>(IClipboardService.Mock())
 			.AddSingleton<ILanguageService>(ILanguageService.Mock())
 			.AddSingleton<INotificationService>(INotificationService.Mock())
 			.BuildServiceProvider();

@@ -24,7 +24,7 @@ public sealed partial class RFC5780ViewModel : StunTestViewModelBase
 			{
 				_cachedResults.Remove(TransportType.Tls);
 				_cachedResults.Remove(TransportType.Dtls);
-				if (TransportType is TransportType.Tls or TransportType.Dtls)
+				if (TransportType.UsesTls)
 				{
 					CancelTest();
 					ShowCachedResult();
@@ -33,18 +33,14 @@ public sealed partial class RFC5780ViewModel : StunTestViewModelBase
 			.DisposeWith(Disposables);
 	}
 
-	[Reactive(nameof(BindingTestResult), nameof(MappingBehavior), nameof(FilteringBehavior), nameof(MappingBindingFailure), nameof(FilteringBindingFailure), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
+	[Reactive(nameof(BindingRow), nameof(MappingRow), nameof(FilteringRow), nameof(PublicEndPoint), nameof(LocalEndPoint), nameof(HasResult), nameof(HasIssues))]
 	private partial ResultSnapshot? Result { get; set; }
 
-	public BindingTestResult BindingTestResult => Result?.BindingTestResult ?? BindingTestResult.Unknown;
+	public ResultRowState BindingRow => Present(ResultRowState.From(Result?.BindingTestResult ?? BindingTestResult.Unknown), StunTestType.Binding);
 
-	public MappingBehavior MappingBehavior => Result?.MappingBehavior ?? MappingBehavior.Unknown;
+	public ResultRowState MappingRow => Present(ResultRowState.From(Result?.MappingBehavior ?? MappingBehavior.Unknown, Result?.MappingBindingFailure), StunTestType.Mapping);
 
-	public FilteringBehavior FilteringBehavior => Result?.FilteringBehavior ?? FilteringBehavior.Unknown;
-
-	public BindingTestResult? MappingBindingFailure => Result?.MappingBindingFailure;
-
-	public BindingTestResult? FilteringBindingFailure => Result?.FilteringBindingFailure;
+	public ResultRowState FilteringRow => Present(ResultRowState.From(Result?.FilteringBehavior ?? FilteringBehavior.Unknown, Result?.FilteringBindingFailure), StunTestType.Filtering);
 
 	public override IPEndPoint? PublicEndPoint => Result?.PublicEndPoint;
 
@@ -52,13 +48,19 @@ public sealed partial class RFC5780ViewModel : StunTestViewModelBase
 
 	public override bool HasResult => Result.HasValue;
 
-	public override bool HasIssues => MappingBindingFailure.HasValue || FilteringBindingFailure.HasValue || BindingTestResult is BindingTestResult.Fail or BindingTestResult.UnsupportedServer ||
-		MappingBehavior is MappingBehavior.Fail or MappingBehavior.UnsupportedServer || FilteringBehavior is FilteringBehavior.UnsupportedServer;
+	public override bool HasIssues => Result is { HasIssues: true };
 
 	[Reactive(nameof(IsFilteringSupported))]
 	public partial TransportType TransportType { get; set; }
 
 	public bool IsFilteringSupported => TransportType.SupportsFilteringTest;
+
+	protected override void RaiseRowsChanged()
+	{
+		this.RaisePropertyChanged(nameof(BindingRow));
+		this.RaisePropertyChanged(nameof(MappingRow));
+		this.RaisePropertyChanged(nameof(FilteringRow));
+	}
 
 	protected override async Task RunTestAsync(StunTestInput input, StunTestType testType, CancellationToken cancellationToken)
 	{
@@ -88,6 +90,9 @@ public sealed partial class RFC5780ViewModel : StunTestViewModelBase
 	private readonly record struct ResultSnapshot(BindingTestResult BindingTestResult, MappingBehavior MappingBehavior, FilteringBehavior FilteringBehavior,
 		IPEndPoint? PublicEndPoint, IPEndPoint? LocalEndPoint, BindingTestResult? MappingBindingFailure = null, BindingTestResult? FilteringBindingFailure = null)
 	{
+		public bool HasIssues => MappingBindingFailure.HasValue || FilteringBindingFailure.HasValue || BindingTestResult is BindingTestResult.Fail or BindingTestResult.UnsupportedServer ||
+			MappingBehavior is MappingBehavior.Fail or MappingBehavior.UnsupportedServer || FilteringBehavior is FilteringBehavior.UnsupportedServer;
+
 		public ResultSnapshot Merge(NatBehaviorResult result, StunTestType testType)
 		{
 			// 单项测试的前置绑定失败只属于该行，不能覆盖其他行的结果。

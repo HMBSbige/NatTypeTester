@@ -4,7 +4,7 @@ internal sealed class Rfc5780AppService(INatBehaviorTester tester) : IRfc5780App
 {
 	public async Task<NatBehaviorResult> TestAsync(StunTestInput input, TransportType transport, StunTestType testType, IProgress<NatBehaviorResult>? progress = null, CancellationToken cancellationToken = default)
 	{
-		StunTestRequest request = InputParser.ParseStunTest(input, transport is TransportType.Tls or TransportType.Dtls ? StunConsts.DefaultTlsPort : StunConsts.DefaultPort);
+		StunTestRequest request = InputParser.ParseStunTest(input, transport.UsesTls ? StunConsts.DefaultTlsPort : StunConsts.DefaultPort);
 
 		if (testType is StunTestType.Filtering && !transport.SupportsFilteringTest)
 		{
