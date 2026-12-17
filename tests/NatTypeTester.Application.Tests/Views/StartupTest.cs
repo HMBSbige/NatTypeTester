@@ -6,6 +6,8 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using FluentIcons.Avalonia;
+using FluentIcons.Common;
 using NatTypeTester.Application.Contracts.Settings;
 using NatTypeTester.Domain.Shared.Localization;
 using NatTypeTester.Views.Controls;
@@ -107,17 +109,21 @@ public sealed class StartupTest(HeadlessSession session)
 			await Assert.That(GetVisibleValues()).Contains("••••••••:51234").And.Contains("••••••••:62001");
 
 			IClipboard clipboard = await Assert.That(window.Clipboard).IsNotNull();
-			async Task CheckCopyAsync(string action, string expected)
+			async Task<FluentIcon> CheckCopyAsync(string action, string expected)
 			{
 				Button copy = results.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == action);
 				Click(window, copy);
 				await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(expected);
+				FluentIcon icon = await Assert.That(copy.Content as FluentIcon).IsNotNull();
+				await Assert.That(icon.Icon).IsEqualTo(Icon.Checkmark);
+				return icon;
 			}
 
 			try
 			{
-				await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyLocalEnd, "192.0.2.1:51234");
+				FluentIcon local = await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyLocalEnd, "192.0.2.1:51234");
 				await CheckCopyAsync(NatTypeTesterLanguage.Current.CopyPublicEnd, "[2001:db8::1]:62001");
+				await Assert.That(local.Icon).IsEqualTo(Icon.Copy);
 			}
 			finally
 			{

@@ -3,12 +3,16 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using FluentIcons.Avalonia;
 using FluentIcons.Common;
+using ReactiveUI.Primitives;
+using ReactiveUI.Primitives.Disposables;
 using System.Net;
 
 namespace NatTypeTester.Views.Views;
 
 public partial class TestResultsView : UserControl
 {
+	private MultipleDisposable? _copyFeedback;
+
 	public static IMultiValueConverter EndPointText { get; } = new FuncMultiValueConverter<object?, string>(static values => values switch
 	{
 		[IPEndPoint endPoint, false] => endPoint.ToString(),
@@ -29,20 +33,39 @@ public partial class TestResultsView : UserControl
 		}
 	}
 
+	protected override void OnUnloaded(RoutedEventArgs e)
+	{
+		_copyFeedback?.Dispose();
+		base.OnUnloaded(e);
+	}
+
 	private async void CopyEndPoint(object? sender, RoutedEventArgs e)
 	{
-		if (sender is not Button { CommandParameter: IPEndPoint endPoint, Content: FluentIcon icon })
+		if (sender is not Button { CommandParameter: IPEndPoint endPoint, Content: FluentIcon icon } button)
 		{
 			return;
 		}
 
-		if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard && await TryCopyAsync(clipboard, endPoint))
+		_copyFeedback?.Dispose();
+		MultipleDisposable feedback = [];
+		_copyFeedback = feedback;
+		// ReSharper disable once AccessToDisposedClosure
+		button.GetPropertyChangedObservable(Button.CommandParameterProperty).Subscribe(_ => feedback.Dispose()).DisposeWith(feedback);
+		bool copied = TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard && await TryCopyAsync(clipboard, endPoint);
+		if (feedback.IsDisposed)
+		{
+			return;
+		}
+
+		if (copied)
 		{
 			icon.Icon = Icon.Checkmark;
-			DispatcherTimer.RunOnce(() => icon.Icon = Icon.Copy, TimeSpan.FromSeconds(1.5));
+			Scope.Create(() => icon.Icon = Icon.Copy).DisposeWith(feedback);
+			DispatcherTimer.RunOnce(feedback.Dispose, TimeSpan.FromSeconds(1.5)).DisposeWith(feedback);
 			return;
 		}
 
+		feedback.Dispose();
 		AppLocator.Current.GetRequiredService<INotificationService>().Show(NatTypeTesterLanguage.Current.Error, NatTypeTesterLanguage.Current.ClipboardFailed, AppNotificationType.Error);
 	}
 
