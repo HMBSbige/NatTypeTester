@@ -3,22 +3,19 @@ using System.Net;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A connection that an <see cref="ITcpProxy"/> opened. Disposing it disposes <paramref name="owner"/>, which closes <paramref name="transport"/>.
-/// </summary>
+/// <summary>Represents an established stream connection to a STUN server.</summary>
+/// <param name="transport">The pipe carrying STUN messages.</param>
+/// <param name="localEndPoint">The actual local endpoint after connecting.</param>
+/// <param name="owner">The resource responsible for releasing the pipe and underlying connection.</param>
 public sealed class TcpProxyConnection(IDuplexPipe transport, IPEndPoint localEndPoint, IAsyncDisposable owner) : IAsyncDisposable
 {
-	/// <summary>
-	/// The pipe that carries the STUN messages.
-	/// </summary>
+	/// <summary>Gets the pipe for writing STUN requests and reading replies.</summary>
 	public IDuplexPipe Transport { get; } = transport;
 
-	/// <summary>
-	/// The local endpoint of the underlying TCP connection, the one to the proxy server when there is one.
-	/// </summary>
+	/// <summary>Gets the client socket's local endpoint, which for SOCKS5 is on the connection to the proxy.</summary>
 	public IPEndPoint LocalEndPoint { get; } = localEndPoint;
 
-	/// <inheritdoc />
+	/// <summary>Disposes the supplied owner to release the pipe and connection.</summary>
 	public ValueTask DisposeAsync()
 	{
 		return owner.DisposeAsync();

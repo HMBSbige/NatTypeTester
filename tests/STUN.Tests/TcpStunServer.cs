@@ -1,3 +1,4 @@
+using STUN.Server;
 using System.Buffers;
 using System.IO.Pipelines;
 using System.Security.Authentication;
@@ -5,22 +6,22 @@ using Tls;
 
 namespace STUN.Tests;
 
-/// <summary>
-/// Answers each Binding Request on its connections with a response carrying the mapped address, until the client closes the connection.
-/// The connections are secured with TLS when a certificate is given.
-/// </summary>
 internal sealed class TcpStunServer : IAsyncDisposable
 {
+	private readonly StunServer _server;
 	private readonly TlsConfiguration? _configuration;
 	private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 	private readonly IPEndPoint _mappedAddress;
 	private readonly CancellationTokenSource _cts = new();
 	private readonly Task _acceptTask;
 	private readonly List<Task> _connectionTasks = [];
+	private int _connectionCount;
 	private int _requestCount;
 	private int _negotiatedProtocols;
 
 	public IPEndPoint EndPoint { get; }
+
+	public int ConnectionCount => Volatile.Read(ref _connectionCount);
 
 	public int RequestCount => Volatile.Read(ref _requestCount);
 
@@ -29,8 +30,9 @@ internal sealed class TcpStunServer : IAsyncDisposable
 	/// </summary>
 	public TlsProtocols NegotiatedProtocols => (TlsProtocols)Volatile.Read(ref _negotiatedProtocols);
 
-	public TcpStunServer(IPEndPoint mappedAddress, TlsCertificateContext? certificate = null, TlsProtocols protocols = TlsProtocols.Tls12 | TlsProtocols.Tls13)
+	public TcpStunServer(IPEndPoint mappedAddress, TlsCertificateContext? certificate = null, TlsProtocols protocols = TlsProtocols.Tls12 | TlsProtocols.Tls13, StunServer? server = null)
 	{
+		_server = server ?? new StunServer();
 		_mappedAddress = mappedAddress;
 
 		if (certificate is not null)
@@ -48,6 +50,7 @@ internal sealed class TcpStunServer : IAsyncDisposable
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			Socket socket = await _listener.AcceptSocketAsync(cancellationToken);
+			Interlocked.Increment(ref _connectionCount);
 			_connectionTasks.Add(ServeAsync(socket, cancellationToken));
 		}
 	}
@@ -55,9 +58,9 @@ internal sealed class TcpStunServer : IAsyncDisposable
 	private async Task ServeAsync(Socket socket, CancellationToken cancellationToken)
 	{
 		await using NetworkStream stream = new(socket, ownsSocket: true);
-		IDuplexPipe transport = new StreamPipe(stream);
-		await using TlsPipe? tls = _configuration is null ? null : new TlsPipe(transport, _configuration);
-		IDuplexPipe connection = tls ?? transport;
+		await using StreamPipe transport = new(stream);
+		await using TlsPipe? tls = _configuration is null ? null : new TlsPipe(transport, _configuration, leaveTransportOpen: true);
+		IDuplexPipe connection = tls is null ? transport : tls;
 
 		try
 		{
@@ -75,18 +78,40 @@ internal sealed class TcpStunServer : IAsyncDisposable
 			{
 				ReadResult result = await connection.Input.ReadAsync(cancellationToken);
 				ReadOnlySequence<byte> buffer = result.Buffer;
-				_ = StunMessage5389.TryParse(ref buffer, out StunMessage5389? request);
-				connection.Input.AdvanceTo(buffer.Start, buffer.End);
-
-				if (request is not null)
+				try
 				{
-					Interlocked.Increment(ref _requestCount);
+					while (!buffer.IsEmpty)
+					{
+						OperationStatus status = StunMessage.Decode(ref buffer, out StunMessage? request);
+						if (status is OperationStatus.NeedMoreData)
+						{
+							break;
+						}
 
-					StunMessage5389 response = BindingResponses.Create(request, _mappedAddress);
-					connection.Output.Advance(response.WriteTo(connection.Output.GetSpan(response.Length)));
-					await connection.Output.FlushAsync(cancellationToken);
+						if (status is not OperationStatus.Done || request is null)
+						{
+							continue;
+						}
+
+						Interlocked.Increment(ref _requestCount);
+						StunReply? reply = _server.Handle(request, _mappedAddress, EndPoint, transport: StunTransport.Tcp);
+						if (reply is not null)
+						{
+							FlushResult flushed = await connection.Output.WriteAsync(reply.Message.Bytes, cancellationToken);
+							if (flushed.IsCompleted || flushed.IsCanceled)
+							{
+								return;
+							}
+						}
+					}
 				}
-				else if (result.IsCompleted)
+				finally
+				{
+					// 本批完整帧均已处理，剩余半帧也已检查，等待新数据而非重读它。
+					connection.Input.AdvanceTo(buffer.Start, buffer.End);
+				}
+
+				if (result.IsCompleted || result.IsCanceled)
 				{
 					return;
 				}
@@ -127,10 +152,23 @@ internal sealed class TcpStunServer : IAsyncDisposable
 		}
 	}
 
-	private sealed class StreamPipe(Stream stream) : IDuplexPipe
+	private sealed class StreamPipe(Stream stream) : IDuplexPipe, IAsyncDisposable
 	{
-		public PipeReader Input { get; } = PipeReader.Create(stream);
+		public PipeReader Input { get; } = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
 
-		public PipeWriter Output { get; } = PipeWriter.Create(stream);
+		public PipeWriter Output { get; } = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
+
+		public async ValueTask DisposeAsync()
+		{
+			try
+			{
+				// 取消后的剩余输出不能在释放时重新发送。
+				await Output.CompleteAsync(new ObjectDisposedException(nameof(StreamPipe)));
+			}
+			finally
+			{
+				await Input.CompleteAsync();
+			}
+		}
 	}
 }

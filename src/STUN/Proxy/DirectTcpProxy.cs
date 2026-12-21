@@ -3,28 +3,27 @@ using System.Net.Sockets;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A TCP proxy that connects directly to the destination without any intermediary.
-/// </summary>
+/// <summary>Connects directly to STUN servers over TCP with local port reuse enabled.</summary>
 public sealed class DirectTcpProxy : ITcpProxy
 {
-	/// <inheritdoc />
+	/// <inheritdoc/>
+	public bool CanShareLocalEndPoint => true;
+
+	/// <inheritdoc/>
 	public async ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
 		try
 		{
-			SocketPipe pipe = await SocketPipe.ConnectAsync(local, remote, cancellationToken);
+			SocketPipe pipe = await SocketPipe.ConnectAsync(local, remote, cancellationToken, reuseAddress: true);
 			return pipe.ToConnection();
 		}
 		catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionRefused)
 		{
-			throw new StunServerRefusedException(@"The STUN server refused the connection.", ex);
+			throw new StunServerRefusedException("The STUN server refused the connection.", ex);
 		}
 	}
 
-	/// <summary>
-	/// Does nothing, as each connection owns its socket.
-	/// </summary>
+	/// <inheritdoc/>
 	public void Dispose()
 	{
 	}

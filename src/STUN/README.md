@@ -1,65 +1,111 @@
 # Stun.Net
 
-A STUN client for NAT type discovery over UDP, TCP, TLS and DTLS, optionally through a SOCKS5 proxy.
+Discover NAT behavior over UDP, TCP, TLS or DTLS, directly or through SOCKS5.
 
-- [RFC 3489](https://datatracker.ietf.org/doc/html/rfc3489) classic NAT type discovery
-- [RFC 5389](https://datatracker.ietf.org/doc/html/rfc5389)/[RFC 8489](https://datatracker.ietf.org/doc/html/rfc8489) binding and [RFC 5780](https://datatracker.ietf.org/doc/html/rfc5780) mapping and filtering behavior discovery
-- IPv4 and IPv6
-- Trimming and NativeAOT compatible
-
-## Usage
-
-The clients take IP endpoints; resolve a host name with `Dns` first.
+## Discover NAT behavior over UDP
 
 ```csharp
 using System.Net;
 using STUN.Client;
 using STUN.StunResult;
 
+// Replace this address with a server that supports RFC 5780
 IPEndPoint server = IPEndPoint.Parse("192.0.2.1:3478");
 IPEndPoint local = new(IPAddress.Any, 0);
+await using StunUdpClient client = new(local);
 
-// RFC 5780
-await using StunClient5389UDP client = new(server, local);
-StunResult5389 result = await client.QueryAsync();
-Console.WriteLine($"{result.MappingBehavior}, {result.FilteringBehavior}, {result.PublicEndPoint}");
-
-// RFC 3489
-await using StunClient3489 classic = new(server, local);
-ClassicStunResult classicResult = await classic.QueryAsync();
-Console.WriteLine($"{classicResult.NatType}, {classicResult.PublicEndPoint}");
+// Filtering requires plain UDP and runs first to avoid interference from mapping probes
+StunResult5389 result = await client.QueryAsync(server);
+Console.WriteLine($"Public endpoint: {result.PublicEndPoint}");
+Console.WriteLine($"Mapping: {result.MappingBehavior}");
+Console.WriteLine($"Filtering: {result.FilteringBehavior}");
 ```
 
-`progress` receives the partial result when a test starts and after each response.
-
-### Transports and proxies
-
-Proxies compose by wrapping. A wrapping proxy owns the proxy it wraps, while a client never disposes a proxy passed to it.
+## Get the public IP address and port
 
 ```csharp
-using Socks5;
-using STUN.Proxy;
+using System.Net;
+using STUN.Client;
 
-// DTLS
-await using DtlsProxy dtls = new(new NoneUdpProxy(local), "stun.example.com");
-await using StunClient5389UDP dtlsClient = new(server, dtls);
+IPEndPoint server = IPEndPoint.Parse("192.0.2.1:3478");
+IPEndPoint local = new(IPAddress.Any, 0);
+await using StunUdpClient client = new(local);
 
-// TCP, which cannot test filtering behavior
-await using StunClient5389TCP tcpClient = new(server, local);
-
-// TLS over SOCKS5
-IPEndPoint socks5Server = IPEndPoint.Parse("192.0.2.2:1080");
-using TlsTcpProxy tls = new(new Socks5TcpProxy(socks5Server, new Socks5Credential("user", "password")), "stun.example.com");
-await using StunClient5389TCP tlsClient = new(server, local, tls);
-
-// UDP over SOCKS5
-await using Socks5UdpProxy socks5Udp = new(local, socks5Server);
-await using StunClient5389UDP socks5Client = new(server, socks5Udp);
+// Binding needs no RFC 5780 support, unlike StunTest.Mapping and StunTest.Filtering
+var result = await client.QueryAsync(server, StunTest.Binding);
+Console.WriteLine(result.PublicEndPoint);
 ```
 
-### Errors
+## Detect the classic NAT type (RFC 3489)
 
-- A request that gets no response within `ReceiveTimeout` counts as unanswered, and the result reports it.
-- Canceling a test throws `OperationCanceledException`.
-- A server certificate that fails validation throws `AuthenticationException`; pass `skipCertificateValidation: true` to skip it.
-- Other failures to reach the server or the proxy throw.
+```csharp
+using System.Net;
+using STUN.Client;
+using STUN.StunResult;
+
+// Classic discovery requires plain UDP and an RFC 3489 server
+IPEndPoint server = IPEndPoint.Parse("192.0.2.1:3478");
+IPEndPoint local = new(IPAddress.Any, 0);
+await using StunUdpClient client = new(local);
+
+ClassicStunResult result = await client.RunAsync(new Stun3489NatTypeDiscovery(server));
+Console.WriteLine(result.NatType);
+```
+
+## Authenticate a Binding request
+
+```csharp
+using System.Net;
+using STUN;
+using STUN.Client;
+
+IPEndPoint server = IPEndPoint.Parse("192.0.2.1:3478");
+IPEndPoint local = new(IPAddress.Any, 0);
+await using StunTcpClient client = new(local);
+
+string password = Environment.GetEnvironmentVariable("STUN_PASSWORD")
+    ?? throw new InvalidOperationException("Set STUN_PASSWORD");
+
+StunClientOptions options = new()
+{
+    // The client only answers challenges for this realm
+    Credential = new StunCredential.LongTerm("alice", password, "example.org")
+};
+
+var result = await client.QueryAsync(server, StunTest.Binding, options);
+Console.WriteLine(result.PublicEndPoint);
+```
+
+## Use TLS through SOCKS5
+
+```csharp
+using System.Net;
+using STUN.Client;
+using STUN.Proxy;
+
+IPEndPoint local = new(IPAddress.Any, 0);
+IPEndPoint server = IPEndPoint.Parse("192.0.2.1:5349");
+IPEndPoint proxy = IPEndPoint.Parse("192.0.2.2:1080");
+
+// Use the STUN server's hostname for certificate validation, not the proxy's
+const string host = "stun.example.org";
+
+// Disposing the client also disposes the entire proxy chain
+await using StunTcpClient tls = new(local, new TlsTcpProxy(new Socks5TcpProxy(proxy), host));
+Console.WriteLine((await tls.QueryAsync(server, StunTest.Binding)).PublicEndPoint);
+```
+
+## Connect directly over DTLS
+
+```csharp
+using System.Net;
+using STUN.Client;
+using STUN.Proxy;
+
+IPEndPoint local = new(IPAddress.Any, 0);
+IPEndPoint server = IPEndPoint.Parse("192.0.2.1:5349");
+const string host = "stun.example.org";
+
+await using StunUdpClient dtls = new(new DtlsProxy(new NoneUdpProxy(local), host));
+Console.WriteLine((await dtls.QueryAsync(server, StunTest.Binding)).PublicEndPoint);
+```

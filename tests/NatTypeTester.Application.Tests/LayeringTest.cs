@@ -3,7 +3,7 @@ namespace NatTypeTester.Application.Tests;
 // 只看得到实际用到的程序集，项目引用了但没有用到的库不算
 public sealed class LayeringTest
 {
-	private static readonly string[] Libraries = ["STUN", "Socks5", "Tls", "CryptoBase", "CryptoBase.X509"];
+	private static readonly string[] Libraries = ["STUN", "STUN.Protocol", "Socks5", "Tls", "CryptoBase", "CryptoBase.X509"];
 
 	// STUN 协议库和它用到的代理、加密库只由基础设施层使用，换掉时内层不受影响
 	[Test]

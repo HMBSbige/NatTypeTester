@@ -9,8 +9,9 @@ public sealed class NoneUdpProxyTest
 	{
 		IPEndPoint closed = UdpSockets.GetClosedEndPoint();
 		await using NoneUdpProxy proxy = new(new IPEndPoint(IPAddress.Loopback, 0));
+		await proxy.ConnectAsync(cancellationToken);
 
-		await proxy.SendToAsync(new byte[StunMessage5389.HeaderLength], closed, cancellationToken);
+		await proxy.SendToAsync(new byte[StunMessage.HeaderLength], closed, cancellationToken);
 
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		cts.CancelAfter(ReceiveTimeout);

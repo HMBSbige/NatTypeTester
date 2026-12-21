@@ -15,25 +15,20 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 	// still well below the 10-second test timeout
 	private static readonly TimeSpan ShortReceiveTimeout = TimeSpan.FromSeconds(2);
 
-	/// <summary>
-	/// A second loopback address for OTHER-ADDRESS. macOS configures only 127.0.0.1 by default,
-	/// so the address cannot be bound there and the tests that use it are excluded on macOS.
-	/// </summary>
-	private static readonly IPAddress OtherIp = IPAddress.Parse(@"127.0.0.2");
+	// macOS only binds 127.0.0.1 by default.
+	private static readonly IPAddress OtherIp = IPAddress.Parse("127.0.0.2");
 
 	private static IPEndPoint Mapped(int port)
 	{
-		return new IPEndPoint(IPAddress.Parse(@"203.0.113.5"), port);
+		return new IPEndPoint(IPAddress.Parse("203.0.113.5"), port);
 	}
 
 	private static DtlsProxy CreateProxy(bool skipCertificateValidation = true)
 	{
-		return new DtlsProxy(new NoneUdpProxy(Local), @"localhost", skipCertificateValidation);
+		return new DtlsProxy(new NoneUdpProxy(Local), "localhost", skipCertificateValidation);
 	}
 
-	/// <summary>
-	/// Mapping test II goes to the IP of OTHER-ADDRESS and the port of the primary server, so the primary server and the test II target need the same port.
-	/// </summary>
+	// Mapping II changes the IP, not the port.
 	private async Task<(DtlsStunServer Primary, DtlsStunServer Test2)> ListenPrimaryAndTest2Async(IPEndPoint test3, DtlsProtocols version)
 	{
 		for (int attempt = 1; ; ++attempt)
@@ -56,7 +51,6 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		}
 	}
 
-	// Only an address and port dependent mapping sends a request to every server; the discovery tests cover the other mappings
 	[Test]
 	[ExcludeOn(OS.MacOS)]
 	[Arguments(DtlsProtocols.Dtls12)]
@@ -69,10 +63,10 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		await using (primary)
 		await using (test2)
 		{
-			await using DtlsProxy proxy = CreateProxy();
-			await using StunClient5389UDP client = new(primary.EndPoint, proxy);
+			DtlsProxy proxy = CreateProxy();
+			await using StunUdpClient client = new(proxy);
 
-			StunResult5389 result = await client.MappingBehaviorTestAsync(cancellationToken: cancellationToken);
+			StunResult5389 result = await client.QueryAsync(primary.EndPoint, StunTest.Mapping, cancellationToken: cancellationToken);
 
 			using (Assert.Multiple())
 			{
@@ -94,15 +88,17 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 	[Test]
 	[Arguments(DtlsProtocols.Dtls12)]
 	[Arguments(DtlsProtocols.Dtls13)]
-	public async Task ConsecutiveBindingTestsToTheSameServerSucceedAsync(DtlsProtocols version, CancellationToken cancellationToken)
+	public async Task ConsecutiveAuthenticatedBindingTestsToTheSameServerSucceedAsync(DtlsProtocols version, CancellationToken cancellationToken)
 	{
-		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort), protocols: version);
-		await using DtlsProxy proxy = CreateProxy();
-		await using StunClient5389UDP client = new(server.EndPoint, proxy);
+		StunCredential.LongTerm credential = new("alice", "binding-test-key", "stun.example");
+		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort), protocols: version, server: new STUN.Server.StunServer(credential) { Fingerprint = true });
+		DtlsProxy proxy = CreateProxy();
+		await using StunUdpClient client = new(proxy);
 
-		StunResult5389 first = await client.BindingTestAsync(cancellationToken: cancellationToken);
+		StunResult5389 first = await client.QueryAsync(server.EndPoint, StunTest.Binding, new() { Credential = credential, Fingerprint = true }, cancellationToken: cancellationToken);
+		await Assert.That(server.RequestCount).IsEqualTo(2);
 		await Assert.That(server.NegotiatedProtocols).IsEqualTo(version);
-		StunResult5389 second = await client.BindingTestAsync(cancellationToken: cancellationToken);
+		StunResult5389 second = await client.QueryAsync(server.EndPoint, StunTest.Binding, new() { Credential = credential, Fingerprint = true }, cancellationToken: cancellationToken);
 
 		using (Assert.Multiple())
 		{
@@ -110,7 +106,9 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 			await Assert.That(first.PublicEndPoint).IsEqualTo(Mapped(MappedPort));
 			await Assert.That(second.PublicEndPoint).IsEqualTo(Mapped(MappedPort));
 			await Assert.That(second.BindingTestResult).IsEqualTo(BindingTestResult.Success);
-			await Assert.That(server.RequestCount).IsEqualTo(2);
+			await Assert.That(server.RequestCount).IsEqualTo(4);
+			await Assert.That(server.ConnectionCount).IsEqualTo(2);
+			await Assert.That(server.NegotiatedProtocols).IsEqualTo(version);
 		}
 	}
 
@@ -121,10 +119,10 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 	{
 		using Socket silentServer = UdpSockets.Bind(IPAddress.Loopback, 0);
 
-		await using DtlsProxy proxy = CreateProxy();
-		await using StunClient5389UDP client = new(UdpSockets.GetLocalEndPoint(silentServer), proxy) { ReceiveTimeout = ShortReceiveTimeout };
+		DtlsProxy proxy = CreateProxy();
+		await using StunUdpClient client = new(proxy) { ReceiveTimeout = ShortReceiveTimeout };
 
-		StunResult5389 result = await client.BindingTestAsync(cancellationToken: cancellationToken);
+		StunResult5389 result = await client.QueryAsync(UdpSockets.GetLocalEndPoint(silentServer), StunTest.Binding, cancellationToken: cancellationToken);
 
 		using (Assert.Multiple())
 		{
@@ -134,14 +132,29 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 	}
 
 	[Test]
+	public async Task PeerCloseBeforeResponseEndsTheTransactionAsync(CancellationToken cancellationToken)
+	{
+		using DtlsConfiguration config = DtlsConfiguration.CreateServer(new DtlsServerOptions { ServerCertificateContexts = [certificate.Context], EnabledProtocols = DtlsProtocols.Dtls12 });
+		await using DtlsListener listener = DtlsListener.Listen(Local, config);
+		await using StunUdpClient client = new(CreateProxy());
+
+		ValueTask<StunResult5389> binding = client.QueryAsync(listener.LocalEndPoint, StunTest.Binding, cancellationToken: cancellationToken);
+		await using (DtlsTransport connection = await listener.AcceptAsync(cancellationToken))
+		{
+			await connection.ReceiveAsync(new byte[StunMessage.HeaderLength], cancellationToken);
+		}
+
+		await Assert.That((await binding).BindingTestResult).IsEqualTo(BindingTestResult.Fail);
+	}
+
+	[Test]
 	public async Task CertificateValidationFailureThrowsAuthenticationExceptionAsync(CancellationToken cancellationToken)
 	{
 		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort));
 
-		// Validates the server certificate, which a self-signed certificate fails
-		await using DtlsProxy proxy = CreateProxy(skipCertificateValidation: false);
-		await using StunClient5389UDP client = new(server.EndPoint, proxy);
+		DtlsProxy proxy = CreateProxy(skipCertificateValidation: false);
+		await using StunUdpClient client = new(proxy);
 
-		await Assert.ThrowsAsync<AuthenticationException>(() => client.BindingTestAsync(cancellationToken: cancellationToken).AsTask());
+		await Assert.ThrowsAsync<AuthenticationException>(() => client.QueryAsync(server.EndPoint, StunTest.Binding, cancellationToken: cancellationToken).AsTask());
 	}
 }

@@ -6,9 +6,7 @@ internal sealed class StunClassicNatTester : IClassicNatTester
 	{
 		StunEndpointResolver.ResolvedEndpoints endpoints = await StunEndpointResolver.ResolveAsync(request, cancellationToken);
 
-		await using IUdpProxy proxy = endpoints.CreateUdpProxy(request, dtls: false);
-		await using StunClient3489 client = new(endpoints.Server, proxy);
-
-		return (await client.QueryAsync(progress.ToStunProgress(), cancellationToken)).ToClassicNatResult();
+		await using StunClient client = endpoints.CreateClient(request, TransportType.Udp);
+		return (await client.RunAsync(new Stun3489NatTypeDiscovery(endpoints.Server), progress.ToStunProgress(), cancellationToken)).ToClassicNatResult();
 	}
 }

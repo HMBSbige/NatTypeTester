@@ -5,20 +5,11 @@ namespace STUN.Proxy;
 
 internal static class SocketExtensions
 {
-	/// <summary>
-	/// SIO_UDP_CONNRESET, i.e. _WSAIOW(IOC_VENDOR, 12)
-	/// </summary>
+	// SIO_UDP_CONNRESET = _WSAIOW(IOC_VENDOR, 12)
 	private const int SioUdpConnReset = -1744830452;
 
 	extension(Socket)
 	{
-		/// <summary>
-		/// Creates a UDP socket bound to <paramref name="localEndPoint"/>, whose received datagrams carry their destination address.
-		/// </summary>
-		/// <remarks>
-		/// On Windows, the socket does not report ICMP port unreachable messages as <see cref="SocketError.ConnectionReset"/>,
-		/// so that a closed port looks like a peer that does not respond, as it does on other platforms.
-		/// </remarks>
 		public static Socket BindUdp(IPEndPoint localEndPoint)
 		{
 			Socket socket = new(localEndPoint.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
@@ -27,6 +18,7 @@ internal static class SocketExtensions
 			{
 				if (OperatingSystem.IsWindows())
 				{
+					// ICMP port unreachable must not abort receiving unrelated datagrams.
 					socket.IOControl(SioUdpConnReset, [0, 0, 0, 0], null);
 				}
 
@@ -50,7 +42,7 @@ internal static class SocketExtensions
 	{
 		public IPEndPoint GetLocalEndPoint()
 		{
-			return socket.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException(@"Socket is not bound.");
+			return socket.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException("Socket is not bound.");
 		}
 	}
 }

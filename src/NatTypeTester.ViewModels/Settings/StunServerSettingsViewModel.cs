@@ -137,7 +137,7 @@ public sealed partial class StunServerSettingsViewModel : ViewModelBase
 
 	private int IndexOfCurrentStunServer()
 	{
-		for (int index = 0; index < StunServers.Count; index++)
+		for (int index = 0; index < StunServers.Count; ++index)
 		{
 			if (StringComparer.OrdinalIgnoreCase.Equals(StunServers[index], CurrentStunServer))
 			{

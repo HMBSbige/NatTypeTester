@@ -3,9 +3,9 @@
 Package | NuGet
 -|-
 Stun.Net | [![NuGet.org](https://img.shields.io/nuget/v/Stun.Net.svg?logo=nuget)](https://www.nuget.org/packages/Stun.Net/)
+Stun.Net.Protocol | [![NuGet.org](https://img.shields.io/nuget/v/Stun.Net.Protocol.svg?logo=nuget)](https://www.nuget.org/packages/Stun.Net.Protocol/)
 
 ## Architecture
-
 
 ```mermaid
 flowchart TD
@@ -22,6 +22,7 @@ flowchart TD
     Application --> Domain["Domain"]
     Infrastructure --> Domain
     Infrastructure --> STUN["STUN"]
+    STUN --> Protocol["STUN.Protocol"]
     ViewModels --> ApplicationContracts
 
     ApplicationContracts --> DomainShared["Domain.Shared"]
@@ -30,7 +31,8 @@ flowchart TD
 
 ## Stun.Net
 
-See [src/STUN/README.md](src/STUN/README.md).
+- [Stun.Net](src/STUN/README.md) runs discovery over UDP, TCP, TLS or DTLS, optionally through SOCKS5.
+- [Stun.Net.Protocol](src/STUN.Protocol/README.md) provides the wire codec, credentials, client state machines and a Binding / RFC 5780 server for custom transports.
 
 ## RFC
 

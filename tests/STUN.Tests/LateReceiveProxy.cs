@@ -7,7 +7,7 @@ internal sealed class LateReceiveProxy(IUdpProxy inner, UdpStunServer server) : 
 {
 	private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
 
-	public override async ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+	public override async ValueTask<UdpProxyReceiveResult?> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
 		while (server.ResponseCount is 0)
 		{

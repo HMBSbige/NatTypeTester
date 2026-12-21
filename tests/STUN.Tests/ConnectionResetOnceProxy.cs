@@ -8,12 +8,12 @@ internal sealed class ConnectionResetOnceProxy(IUdpProxy inner) : DelegatingUdpP
 {
 	private bool _resetPending = true;
 
-	public override ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+	public override ValueTask<UdpProxyReceiveResult?> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
 		if (_resetPending)
 		{
 			_resetPending = false;
-			return ValueTask.FromException<UdpProxyReceiveResult>(new SocketException((int)SocketError.ConnectionReset));
+			return ValueTask.FromException<UdpProxyReceiveResult?>(new SocketException((int)SocketError.ConnectionReset));
 		}
 
 		return base.ReceiveFromAsync(buffer, cancellationToken);

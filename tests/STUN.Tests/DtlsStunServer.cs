@@ -1,9 +1,11 @@
+using STUN.Server;
 using Tls;
 
 namespace STUN.Tests;
 
 internal sealed class DtlsStunServer : IAsyncDisposable
 {
+	private readonly StunServer _server;
 	private readonly DtlsConfiguration _configuration;
 	private readonly DtlsListener _listener;
 	private readonly IPEndPoint _mappedAddress;
@@ -11,10 +13,13 @@ internal sealed class DtlsStunServer : IAsyncDisposable
 	private readonly CancellationTokenSource _cts = new();
 	private readonly Task _acceptTask;
 	private readonly List<Task> _connectionTasks = [];
+	private int _connectionCount;
 	private int _requestCount;
 	private int _negotiatedProtocols;
 
 	public IPEndPoint EndPoint => _listener.LocalEndPoint;
+
+	public int ConnectionCount => Volatile.Read(ref _connectionCount);
 
 	public int RequestCount => Volatile.Read(ref _requestCount);
 
@@ -23,8 +28,9 @@ internal sealed class DtlsStunServer : IAsyncDisposable
 	/// </summary>
 	public DtlsProtocols NegotiatedProtocols => (DtlsProtocols)Volatile.Read(ref _negotiatedProtocols);
 
-	public DtlsStunServer(IPEndPoint localEndPoint, TlsCertificateContext certificate, IPEndPoint mappedAddress, IPEndPoint? otherAddress = null, DtlsProtocols protocols = DtlsProtocols.Dtls12 | DtlsProtocols.Dtls13)
+	public DtlsStunServer(IPEndPoint localEndPoint, TlsCertificateContext certificate, IPEndPoint mappedAddress, IPEndPoint? otherAddress = null, DtlsProtocols protocols = DtlsProtocols.Dtls12 | DtlsProtocols.Dtls13, StunServer? server = null)
 	{
+		_server = server ?? new StunServer();
 		_mappedAddress = mappedAddress;
 		_otherAddress = otherAddress;
 
@@ -48,6 +54,7 @@ internal sealed class DtlsStunServer : IAsyncDisposable
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			DtlsTransport connection = await _listener.AcceptAsync(cancellationToken);
+			Interlocked.Increment(ref _connectionCount);
 			_connectionTasks.Add(ServeAsync(connection, cancellationToken));
 		}
 	}
@@ -69,15 +76,18 @@ internal sealed class DtlsStunServer : IAsyncDisposable
 
 				while ((length = await connection.ReceiveAsync(buffer, cancellationToken)) >= 0)
 				{
-					if (!StunMessage5389.TryParse(buffer.AsSpan(0, length), out StunMessage5389? request))
+					if (!StunMessage.TryParse(buffer.AsSpan(0, length), out StunMessage? request))
 					{
 						continue;
 					}
 
 					Interlocked.Increment(ref _requestCount);
 
-					length = BindingResponses.Create(request, _mappedAddress, _otherAddress).WriteTo(buffer);
-					await connection.SendAsync(buffer.AsMemory(0, length), cancellationToken);
+					StunReply? reply = _server.Handle(request, _mappedAddress, EndPoint, _otherAddress, StunTransport.Dtls);
+					if (reply is not null)
+					{
+						await connection.SendAsync(reply.Message.Bytes, cancellationToken);
+					}
 				}
 			}
 			catch (IOException ex) when (ex is not TlsException or TlsException { Error: TlsError.AssociationReplaced })

@@ -6,28 +6,22 @@ internal static class StunEndpointResolver
 
 	public readonly record struct ResolvedEndpoints(IPEndPoint Server, IPEndPoint Local, Socks5Proxy? Proxy)
 	{
-		public IUdpProxy CreateUdpProxy(StunTestRequest request, bool dtls)
+		public StunClient CreateClient(StunTestRequest request, TransportType transport)
 		{
-			IUdpProxy proxy = Proxy is { } socks5 ? new Socks5UdpProxy(Local, socks5.Server, socks5.Credential) : new NoneUdpProxy(Local);
-
-			if (!dtls)
+			return transport switch
 			{
-				return proxy;
-			}
-
-			try
-			{
-				return new DtlsProxy(proxy, GetTargetHost(request.Server), request.SkipCertificateValidation);
-			}
-			catch
-			{
-				// NoneUdpProxy 构造时就绑定了本地端口，DtlsProxy 拒绝 targetHost 时没有别人能释放它；两种内层代理的释放都同步完成
-				proxy.DisposeAsync().AsTask().GetAwaiter().GetResult();
-				throw;
-			}
+				TransportType.Udp or TransportType.Dtls => new StunUdpClient(CreateUdpProxy(request, transport is TransportType.Dtls)),
+				TransportType.Tcp or TransportType.Tls => new StunTcpClient(Local, CreateTcpProxy(request, transport is TransportType.Tls))
+			};
 		}
 
-		public ITcpProxy CreateTcpProxy(StunTestRequest request, bool tls)
+		private IUdpProxy CreateUdpProxy(StunTestRequest request, bool dtls)
+		{
+			IUdpProxy proxy = Proxy is { } socks5 ? new Socks5UdpProxy(Local, socks5.Server, socks5.Credential) : new NoneUdpProxy(Local);
+			return dtls ? new DtlsProxy(proxy, GetTargetHost(request.Server), request.SkipCertificateValidation) : proxy;
+		}
+
+		private ITcpProxy CreateTcpProxy(StunTestRequest request, bool tls)
 		{
 			ITcpProxy proxy = Proxy is { } socks5 ? new Socks5TcpProxy(socks5.Server, socks5.Credential) : new DirectTcpProxy();
 			return tls ? new TlsTcpProxy(proxy, GetTargetHost(request.Server), request.SkipCertificateValidation) : proxy;
@@ -42,18 +36,21 @@ internal static class StunEndpointResolver
 
 	public static async Task<ResolvedEndpoints> ResolveAsync(StunTestRequest request, CancellationToken cancellationToken)
 	{
-		// 代理与 STUN 服务器的 DNS 解析互不依赖，并行执行
-		Task<Socks5Proxy?> proxyTask = ResolveProxyAsync(request.Proxy, cancellationToken);
-		Task<IPAddress> serverIpTask = ResolveAddressAsync(request.Server.Host, request.LocalEndPoint?.AddressFamily ?? AddressFamily.Unspecified, cancellationToken);
+		AddressFamily localFamily = request.LocalEndPoint?.AddressFamily ?? AddressFamily.Unspecified;
+		// 使用 SOCKS5 时，本机连接的是代理，代理和 STUN 服务器可以使用不同的 IP 版本
+		Task<Socks5Proxy?> proxyTask = ResolveProxyAsync(request.Proxy, localFamily, cancellationToken);
+		Task<IPAddress> serverIpTask = ResolveAddressAsync(request.Server.Host, request.Proxy is null ? localFamily : AddressFamily.Unspecified, cancellationToken);
 		await Task.WhenAll(proxyTask, serverIpTask);
 
 		IPAddress serverIp = await serverIpTask;
-		IPEndPoint local = request.LocalEndPoint ?? new IPEndPoint(serverIp.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, IPEndPoint.MinPort);
+		Socks5Proxy? proxy = await proxyTask;
+		AddressFamily connectionFamily = proxy?.Server.AddressFamily ?? serverIp.AddressFamily;
+		IPEndPoint local = request.LocalEndPoint ?? new IPEndPoint(connectionFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, IPEndPoint.MinPort);
 
-		return new ResolvedEndpoints(new IPEndPoint(serverIp, request.Server.Port), local, await proxyTask);
+		return new ResolvedEndpoints(new IPEndPoint(serverIp, request.Server.Port), local, proxy);
 	}
 
-	private static async Task<Socks5Proxy?> ResolveProxyAsync(ProxySettings? proxy, CancellationToken cancellationToken)
+	private static async Task<Socks5Proxy?> ResolveProxyAsync(ProxySettings? proxy, AddressFamily family, CancellationToken cancellationToken)
 	{
 		if (proxy is null)
 		{
@@ -61,7 +58,7 @@ internal static class StunEndpointResolver
 		}
 
 		Socks5Credential? credential = proxy.Credential is { } auth ? new Socks5Credential(auth.UserName, auth.Password) : null;
-		IPAddress address = await ResolveAddressAsync(proxy.Server.Host, AddressFamily.Unspecified, cancellationToken);
+		IPAddress address = await ResolveAddressAsync(proxy.Server.Host, family, cancellationToken);
 
 		return new Socks5Proxy(new IPEndPoint(address, proxy.Server.Port), credential);
 	}

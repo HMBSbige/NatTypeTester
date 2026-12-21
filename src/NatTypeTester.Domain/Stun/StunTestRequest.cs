@@ -1,4 +1,4 @@
 namespace NatTypeTester.Domain.Stun;
 
-// LocalEndPoint 为 null 时按服务器解析出的地址族绑定任意地址
+// LocalEndPoint 为 null 时，自动选择本地 IP 和端口
 public sealed record StunTestRequest(HostEndpoint Server, ProxySettings? Proxy, IPEndPoint? LocalEndPoint, bool SkipCertificateValidation);

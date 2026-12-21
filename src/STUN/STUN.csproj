@@ -1,28 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Stun.props" />
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Description>STUN client for NAT type discovery (RFC 3489, RFC 5389/8489, RFC 5780) over UDP, TCP, TLS and DTLS.</Description>
-    <Copyright>Copyright © HMBSbige</Copyright>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageProjectUrl>https://github.com/HMBSbige/NatTypeTester</PackageProjectUrl>
-    <RepositoryUrl>https://github.com/HMBSbige/NatTypeTester</RepositoryUrl>
-    <PackageTags>stun;nat;rfc3489;rfc5389;rfc5780;rfc8489</PackageTags>
     <PackageId>Stun.Net</PackageId>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>STUN client for NAT type discovery (RFC 3489, RFC 5389/8489, RFC 5780) over UDP, TCP, TLS and DTLS.</Description>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../STUN.Protocol/STUN.Protocol.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Socks5" />
     <PackageReference Include="TLS" />
   </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="STUN.Tests" />
-  </ItemGroup>
-
 </Project>

@@ -250,7 +250,7 @@ jobs:
           if-no-files-found: error
 
   nuget:
-    name: Push NuGet (${{ matrix.PackageName }})
+    name: Push NuGet
     needs: [test, check_format]
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
@@ -258,11 +258,6 @@ jobs:
       contents: read
       id-token: write
       packages: write
-    strategy:
-      matrix:
-        PackageName:
-          - STUN
-
     steps:
       - uses: actions/checkout@v7
         with:
@@ -274,8 +269,9 @@ jobs:
           dotnet-version: ${{ env.NET_VERSION }}
 
       - name: Pack
-        working-directory: src/${{ matrix.PackageName }}
-        run: dotnet pack
+        run: |
+          dotnet pack src/STUN.Protocol
+          dotnet pack src/STUN
 
       - name: NuGet Login
         uses: NuGet/login@v1
@@ -286,8 +282,8 @@ jobs:
       - name: Push nuget packages
         working-directory: artifacts/package/release
         run: |
-          dotnet nuget push *.nupkg -s https://api.nuget.org/v3/index.json -k ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --skip-duplicate
-          dotnet nuget push *.nupkg -s https://nuget.pkg.github.com/HMBSbige -k ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
+          dotnet nuget push "*.nupkg" -s https://api.nuget.org/v3/index.json -k ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --skip-duplicate
+          dotnet nuget push "*.nupkg" -s https://nuget.pkg.github.com/HMBSbige -k ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
 
   release:
     name: Release

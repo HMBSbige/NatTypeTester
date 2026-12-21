@@ -3,64 +3,54 @@ using System.Net.Sockets;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A UDP proxy that communicates directly without any intermediary.
-/// </summary>
-public sealed class NoneUdpProxy : IUdpProxy
+/// <summary>Sends datagrams directly over a fresh UDP socket for each discovery.</summary>
+/// <param name="localEndPoint">The endpoint to bind. Use port zero to let the system choose a port for each discovery.</param>
+public sealed class NoneUdpProxy(IPEndPoint localEndPoint) : IUdpProxy
 {
-	private readonly Socket _socket;
+	private Socket? _socket;
+	private int _localPort;
 
-	/// <summary>
-	/// Only supplies the address family to receive with.
-	/// </summary>
-	private readonly IPEndPoint _anyRemote;
+	private Socket Connected => _socket ?? throw new InvalidOperationException("The UDP socket is not bound.");
 
-	private readonly int _localPort;
-
-	/// <summary>
-	/// Binds a UDP socket to <paramref name="localEndPoint"/>.
-	/// </summary>
-	/// <remarks>
-	/// On Windows, the socket does not report ICMP port unreachable messages as <see cref="SocketError.ConnectionReset"/>,
-	/// so that a closed port looks like a peer that does not respond, as it does on other platforms.
-	/// </remarks>
-	public NoneUdpProxy(IPEndPoint localEndPoint)
-	{
-		_socket = Socket.BindUdp(localEndPoint);
-		_localPort = _socket.GetLocalEndPoint().Port;
-		_anyRemote = new IPEndPoint(localEndPoint.AddressFamily is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, 0);
-	}
-
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public ValueTask ConnectAsync(CancellationToken cancellationToken = default)
 	{
+		cancellationToken.ThrowIfCancellationRequested();
+		if (_socket is not null)
+		{
+			throw new InvalidOperationException("The UDP socket is already bound.");
+		}
+
+		_socket = Socket.BindUdp(localEndPoint);
+		_localPort = _socket.GetLocalEndPoint().Port;
 		return default;
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public ValueTask CloseAsync(CancellationToken cancellationToken = default)
 	{
+		_socket?.Dispose();
+		_socket = null;
 		return default;
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		await _socket.SendToAsync(datagram, SocketFlags.None, remote, cancellationToken);
+		await Connected.SendToAsync(datagram, SocketFlags.None, remote, cancellationToken);
 	}
 
-	/// <inheritdoc />
-	public async ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+	/// <inheritdoc/>
+	public async ValueTask<UdpProxyReceiveResult?> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
-		// 绑定通配地址时，只有包信息能给出数据报到达的本地地址；.NET 没有返回包信息的 SocketAddress 重载
-		SocketReceiveMessageFromResult result = await _socket.ReceiveMessageFromAsync(buffer, SocketFlags.None, _anyRemote, cancellationToken);
+		// With a wildcard bind the destination address is only available in the packet information.
+		SocketReceiveMessageFromResult result = await Connected.ReceiveMessageFromAsync(buffer, SocketFlags.None, localEndPoint, cancellationToken);
 		return new UdpProxyReceiveResult(result.ReceivedBytes, (IPEndPoint)result.RemoteEndPoint, new IPEndPoint(result.PacketInformation.Address, _localPort));
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public ValueTask DisposeAsync()
 	{
-		_socket.Dispose();
-		return default;
+		return CloseAsync();
 	}
 }

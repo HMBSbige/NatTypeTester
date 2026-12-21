@@ -2,17 +2,22 @@ using System.Net;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// Opens TCP connections to STUN servers, directly or through a proxy, optionally with TLS.
-/// </summary>
-/// <remarks>
-/// Each connection is independent and owned by the caller, so one instance can open any number of them.
-/// </remarks>
+/// <summary>Opens independent stream connections to STUN servers.</summary>
 public interface ITcpProxy : IDisposable
 {
-	/// <summary>
-	/// Connects to <paramref name="remote"/> from <paramref name="local"/>.
-	/// </summary>
-	/// <exception cref="StunServerRefusedException">The STUN server, rather than a proxy on the way, refused the connection.</exception>
+	/// <summary>Gets whether simultaneous connections to different destinations can share one server-facing source endpoint.</summary>
+	/// <remarks>Mapping comparisons across destinations require this capability.</remarks>
+	bool CanShareLocalEndPoint => false;
+
+	/// <summary>Connects to a STUN server and completes any proxy and TLS handshakes.</summary>
+	/// <param name="local">The endpoint to bind on the client. Port zero requests an automatically assigned port.</param>
+	/// <param name="remote">The STUN server endpoint, not the proxy endpoint.</param>
+	/// <param name="cancellationToken">Cancels connection setup.</param>
+	/// <returns>A new connection that the caller must dispose.</returns>
+	/// <exception cref="StunServerRefusedException">The STUN server, not an intermediate proxy, refused the connection.</exception>
+	/// <exception cref="OperationCanceledException">Connection setup was canceled.</exception>
 	ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default);
 }
+
+// Only the driver can distinguish expiry of its deadline from cancellation by the caller.
+internal sealed class ProxyConnectCanceledException(OperationCanceledException cause) : OperationCanceledException(cause.Message, cause, cause.CancellationToken);

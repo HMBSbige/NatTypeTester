@@ -8,9 +8,9 @@
     <AnalysisMode>Recommended</AnalysisMode>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- 命令行构建要生成文档文件才会报 IDE0005。不要求公开成员都写 XML 注释，所以不报 CS1591；写了 param 就要写全，只说明个别参数时在 summary 里用 paramref -->
+    <!-- 命令行构建检查 IDE0005 需要生成 XML 文档 -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <NoWarn Condition="$(MSBuildProjectName.StartsWith('NatTypeTester.')) or $(MSBuildProjectName.EndsWith('.Tests'))">$(NoWarn);CS1591</NoWarn>
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <Authors>HMBSbige</Authors>
   </PropertyGroup>

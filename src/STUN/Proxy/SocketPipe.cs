@@ -4,9 +4,6 @@ using System.Net.Sockets;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A pipe over a TCP connection that it owns.
-/// </summary>
 internal sealed class SocketPipe : IDuplexPipe, IAsyncDisposable
 {
 	private readonly Socket _socket;
@@ -28,12 +25,18 @@ internal sealed class SocketPipe : IDuplexPipe, IAsyncDisposable
 
 	public IPEndPoint LocalEndPoint { get; }
 
-	public static async ValueTask<SocketPipe> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken)
+	public static async ValueTask<SocketPipe> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken, bool reuseAddress = false)
 	{
 		Socket socket = new(local.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
 
 		try
 		{
+			if (reuseAddress)
+			{
+				// RFC 5780 mapping needs simultaneous outgoing connections with the same local port.
+				socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+			}
+
 			socket.Bind(local);
 			await socket.ConnectAsync(remote, cancellationToken);
 			return new SocketPipe(socket);
@@ -52,8 +55,22 @@ internal sealed class SocketPipe : IDuplexPipe, IAsyncDisposable
 
 	public async ValueTask DisposeAsync()
 	{
-		await Input.CompleteAsync();
-		// 发 RST 而不是 FIN，本地端口不进入 TIME_WAIT，下一个请求才能再绑定同一个本地端点
-		_socket.Close(0);
+		try
+		{
+			// 丢弃未刷出的数据，避免释放时重新发送已取消的请求或等待网络写入。
+			await Output.CompleteAsync(new ObjectDisposedException(nameof(SocketPipe)));
+		}
+		finally
+		{
+			try
+			{
+				await Input.CompleteAsync();
+			}
+			finally
+			{
+				// 发 RST 而不是 FIN，本地端口不进入 TIME_WAIT，下一个请求才能再绑定同一个本地端点。
+				_socket.Close(0);
+			}
+		}
 	}
 }

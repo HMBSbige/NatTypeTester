@@ -26,6 +26,8 @@
     <Project Path="src/NatTypeTester.Desktop/NatTypeTester.Desktop.csproj" />
   </Folder>
   <Folder Name="/src/Libraries/">
+    <File Path="src/Stun.props" />
+    <Project Path="src/STUN.Protocol/STUN.Protocol.csproj" />
     <Project Path="src/STUN/STUN.csproj" />
   </Folder>
   <Folder Name="/tests/">

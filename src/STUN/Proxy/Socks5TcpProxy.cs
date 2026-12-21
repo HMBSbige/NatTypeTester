@@ -3,42 +3,43 @@ using System.Net;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A TCP proxy that routes connections through a SOCKS5 proxy server.
-/// </summary>
-/// <param name="server">The SOCKS5 proxy server.</param>
-/// <param name="credential">The credential for username/password authentication, or <see langword="null"/> to offer no authentication only.</param>
+/// <summary>Opens a SOCKS5 CONNECT tunnel for each STUN connection.</summary>
+/// <param name="server">The SOCKS5 server endpoint.</param>
+/// <param name="credential">The proxy credential, or <see langword="null"/> to offer only the no-authentication method.</param>
+/// <remarks>CONNECT cannot guarantee the same outbound endpoint for different destinations. Binding works, but mapping comparisons across connections fail.</remarks>
 public sealed class Socks5TcpProxy(IPEndPoint server, Socks5Credential? credential = null) : ITcpProxy
 {
-	/// <inheritdoc />
-	/// <remarks>
-	/// <paramref name="local"/> is bound to the connection to the proxy server, so <see cref="TcpProxyConnection.LocalEndPoint"/> is its local endpoint.
-	/// </remarks>
+	/// <inheritdoc/>
 	public async ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		SocketPipe pipe = await SocketPipe.ConnectAsync(local, server, cancellationToken);
-
+		SocketPipe? pipe = null;
 		try
 		{
+			pipe = await SocketPipe.ConnectAsync(local, server, cancellationToken);
 			await Socks5Client.ConnectAsync(pipe, new Socks5Address(remote), credential, cancellationToken);
+			return pipe.ToConnection();
 		}
-		catch (Socks5Exception ex) when (ex.Reply is Socks5Reply.ConnectionRefused)
+		catch (Exception ex)
 		{
-			await pipe.DisposeAsync();
-			throw new StunServerRefusedException(@"The SOCKS5 proxy reported that the STUN server refused the connection.", ex);
-		}
-		catch
-		{
-			await pipe.DisposeAsync();
+			if (pipe is not null)
+			{
+				await pipe.DisposeAsync();
+			}
+
+			if (ex is Socks5Exception { Reply: Socks5Reply.ConnectionRefused })
+			{
+				throw new StunServerRefusedException("The SOCKS5 proxy reported that the STUN server refused the connection.", ex);
+			}
+			if (ex is OperationCanceledException canceled)
+			{
+				throw new ProxyConnectCanceledException(canceled);
+			}
+
 			throw;
 		}
-
-		return pipe.ToConnection();
 	}
 
-	/// <summary>
-	/// Does nothing, as each connection owns its socket.
-	/// </summary>
+	/// <inheritdoc/>
 	public void Dispose()
 	{
 	}

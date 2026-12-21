@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Stun.props" />
+
+  <PropertyGroup>
+    <PackageId>Stun.Net.Protocol</PackageId>
+    <Description>STUN message codecs, authentication, client state machines for NAT discovery, and server-side Binding request handling without network I/O.</Description>
+  </PropertyGroup>
+</Project>

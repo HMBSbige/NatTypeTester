@@ -1,43 +1,26 @@
+using STUN.Server;
 using System.Diagnostics;
 
 namespace STUN.Tests;
 
-/// <summary>
-/// Datagrams that the server sends to the client before its response.
-/// </summary>
 public enum Interference
 {
 	None,
-
-	/// <summary>
-	/// A valid response in another transaction, such as the response to an earlier request that arrives after that request timed out.
-	/// </summary>
 	StrayResponse,
-
 	NotStun
 }
 
 internal sealed class UdpStunServer : IAsyncDisposable
 {
-	/// <summary>
-	/// The delay between the interference and the response, so that the interference arrives first.
-	/// </summary>
 	private static readonly TimeSpan InterferenceLead = TimeSpan.FromMilliseconds(50);
-
-	/// <summary>
-	/// The interval between repeated interference when not responding, far shorter than the ReceiveTimeout the tests use.
-	/// </summary>
 	private static readonly TimeSpan RepeatInterval = TimeSpan.FromMilliseconds(100);
-
-	/// <summary>
-	/// The mapped address in the response of another transaction, which a client gets if it wrongly accepts that response.
-	/// </summary>
 	private static readonly IPEndPoint StrayMappedAddress = IPEndPoint.Parse(@"198.51.100.9:9");
-
 	private static readonly IPEndPoint Any = new(IPAddress.Any, 0);
+	private static readonly StunServer InterferenceServer = new();
 
 	private readonly Socket _socket;
-	private readonly Socket _responseSocket;
+	private readonly Socket? _responseSocket;
+	private readonly StunServer _server;
 	private readonly CancellationTokenSource _cts = new();
 	private readonly Task _serveTask;
 	private int _responseCount;
@@ -47,18 +30,20 @@ internal sealed class UdpStunServer : IAsyncDisposable
 
 	public int ResponseCount => Volatile.Read(ref _responseCount);
 
-	/// <summary>
-	/// The source of the last request, which is the local endpoint of the client unless a proxy relays the request.
-	/// </summary>
 	public IPEndPoint? LastClient => Volatile.Read(ref _lastClient);
 
-	private UdpStunServer(IPEndPoint? mappedAddress, Interference interference)
+	private UdpStunServer(IPEndPoint? mappedAddress, Interference interference, StunServer? server = null)
 	{
+		_server = server ?? new StunServer();
 		_socket = UdpSockets.Bind(IPAddress.Loopback, 0);
 
 		try
 		{
-			_responseSocket = UdpSockets.Bind(IPAddress.Loopback, 0);
+			// 默认宿主刻意从不同端口响应；注入认证引擎时保持接收端口。
+			if (mappedAddress is not null && server is null)
+			{
+				_responseSocket = UdpSockets.Bind(IPAddress.Loopback, 0);
+			}
 		}
 		catch
 		{
@@ -70,19 +55,11 @@ internal sealed class UdpStunServer : IAsyncDisposable
 		_serveTask = Task.Run(() => ServeAsync(mappedAddress, interference, _cts.Token));
 	}
 
-	/// <summary>
-	/// Answers each request with <paramref name="interference"/> first, then with a response carrying <paramref name="mappedAddress"/> from another port,
-	/// so a client must both skip the interference and accept a response from any source.
-	/// </summary>
-	public static UdpStunServer Responding(IPEndPoint mappedAddress, Interference interference)
+	public static UdpStunServer Responding(IPEndPoint mappedAddress, Interference interference, StunServer? server = null)
 	{
-		return new UdpStunServer(mappedAddress, interference);
+		return new UdpStunServer(mappedAddress, interference, server);
 	}
 
-	/// <summary>
-	/// Never responds. After receiving a request, sends <paramref name="interference"/>, unless it is <see cref="Interference.None"/>,
-	/// every <see cref="RepeatInterval"/> until the server is disposed.
-	/// </summary>
 	public static UdpStunServer Unresponsive(Interference interference)
 	{
 		return new UdpStunServer(null, interference);
@@ -95,7 +72,7 @@ internal sealed class UdpStunServer : IAsyncDisposable
 		while (!cancellationToken.IsCancellationRequested)
 		{
 			SocketReceiveFromResult received = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, Any, cancellationToken);
-			if (!StunMessage5389.TryParse(buffer.AsSpan(0, received.ReceivedBytes), out StunMessage5389? request))
+			if (!StunMessage.TryParse(buffer.AsSpan(0, received.ReceivedBytes), out StunMessage? request))
 			{
 				continue;
 			}
@@ -109,9 +86,10 @@ internal sealed class UdpStunServer : IAsyncDisposable
 					continue;
 				}
 
+				ReadOnlyMemory<byte> noise = CreateInterference(request, interference);
 				while (true)
 				{
-					await _socket.SendToAsync(CreateInterference(request, interference), SocketFlags.None, received.RemoteEndPoint, cancellationToken);
+					await _socket.SendToAsync(noise, SocketFlags.None, received.RemoteEndPoint, cancellationToken);
 					await Task.Delay(RepeatInterval, cancellationToken);
 				}
 			}
@@ -122,27 +100,30 @@ internal sealed class UdpStunServer : IAsyncDisposable
 				await Task.Delay(InterferenceLead, cancellationToken);
 			}
 
-			await _responseSocket.SendToAsync(Serialize(BindingResponses.Create(request, mappedAddress)), SocketFlags.None, received.RemoteEndPoint, cancellationToken);
-			Interlocked.Increment(ref _responseCount);
+			StunReply? reply = _server.Handle(request, mappedAddress, EndPoint);
+			if (reply is not null)
+			{
+				await (_responseSocket ?? _socket).SendToAsync(reply.Message.Bytes, SocketFlags.None, received.RemoteEndPoint, cancellationToken);
+				Interlocked.Increment(ref _responseCount);
+			}
 		}
 	}
 
-	private static ReadOnlyMemory<byte> CreateInterference(StunMessage5389 request, Interference interference)
+	private ReadOnlyMemory<byte> CreateInterference(StunMessage request, Interference interference)
 	{
-		return interference switch
+		if (interference is Interference.NotStun)
 		{
-			// A new request comes with a random transaction ID
-			Interference.StrayResponse => Serialize(BindingResponses.Create(new StunMessage5389 { MagicCookie = request.MagicCookie }, StrayMappedAddress)),
-			Interference.NotStun => RawStunMessage.NotStun,
-			_ => throw new UnreachableException()
-		};
-	}
+			return new byte[] { 0xFF, 0x00, 0x01 };
+		}
 
-	private static byte[] Serialize(StunMessage5389 message)
-	{
-		byte[] buffer = new byte[message.Length];
-		message.WriteTo(buffer);
-		return buffer;
+		if (interference is not Interference.StrayResponse)
+		{
+			throw new UnreachableException();
+		}
+
+		StunMessageBuilder builder = request.IsClassic ? StunMessageBuilder.CreateClassicRequest() : new();
+		StunReply reply = InterferenceServer.Handle(builder.Build(), StrayMappedAddress, EndPoint) ?? throw new UnreachableException();
+		return reply.Message.Bytes;
 	}
 
 	public async ValueTask DisposeAsync()
@@ -158,13 +139,12 @@ internal sealed class UdpStunServer : IAsyncDisposable
 		}
 		catch (SocketException)
 		{
-			// On Windows, once the client socket is closed, ICMP port unreachable for datagrams sent to it
-			// makes the server's sends and receives throw ConnectionReset
+			// Windows 会将客户端关闭后的 ICMP port unreachable 报为 ConnectionReset。
 		}
 		finally
 		{
 			_socket.Dispose();
-			_responseSocket.Dispose();
+			_responseSocket?.Dispose();
 			_cts.Dispose();
 		}
 	}

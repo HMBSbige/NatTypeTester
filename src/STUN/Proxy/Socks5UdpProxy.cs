@@ -5,22 +5,23 @@ using System.Net.Sockets;
 
 namespace STUN.Proxy;
 
-/// <summary>
-/// A UDP proxy that routes datagrams through a SOCKS5 proxy server using UDP association.
-/// </summary>
-/// <param name="localEndPoint">The endpoint to bind the UDP socket to, as with <see cref="NoneUdpProxy"/>.</param>
-/// <param name="server">The SOCKS5 proxy server.</param>
-/// <param name="credential">The credential for username/password authentication, or <see langword="null"/> to offer no authentication only.</param>
+/// <summary>Relays STUN datagrams through a SOCKS5 UDP association.</summary>
+/// <param name="localEndPoint">The local UDP endpoint to bind, not the endpoint of the TCP control connection.</param>
+/// <param name="server">The SOCKS5 server endpoint.</param>
+/// <param name="credential">The proxy credential, or <see langword="null"/> to offer only the no-authentication method.</param>
 public sealed class Socks5UdpProxy(IPEndPoint localEndPoint, IPEndPoint server, Socks5Credential? credential = null) : IUdpProxy
 {
 	private Association? _association;
 
-	/// <inheritdoc />
+	private Association Connected => _association ?? throw new InvalidOperationException("SOCKS5 UDP association is not established.");
+
+	/// <inheritdoc/>
+	/// <exception cref="NotSupportedException">The SOCKS5 server identified its UDP relay by domain name instead of IP address.</exception>
 	public async ValueTask ConnectAsync(CancellationToken cancellationToken = default)
 	{
 		if (_association is not null)
 		{
-			throw new InvalidOperationException(@"SOCKS5 UDP association has been established.");
+			throw new InvalidOperationException("SOCKS5 UDP association has been established.");
 		}
 
 		Socket udp = Socket.BindUdp(localEndPoint);
@@ -32,13 +33,14 @@ public sealed class Socks5UdpProxy(IPEndPoint localEndPoint, IPEndPoint server, 
 
 			// 中继只转发来自所声明端点的数据报
 			IPEndPoint source = udp.GetLocalEndPoint();
-			Socks5Address relay = await Socks5Client.UdpAssociateAsync(new NetworkStream(control), new Socks5Address(source), credential, cancellationToken);
+			using NetworkStream stream = new(control);
+			Socks5Address relay = await Socks5Client.UdpAssociateAsync(stream, new Socks5Address(source), credential, cancellationToken);
 
 			IPEndPoint relayEndPoint = relay.ToEndPoint() switch
 			{
 				IPEndPoint { Address: var address } ip when address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) => new IPEndPoint(server.Address, ip.Port),
 				IPEndPoint ip => ip,
-				_ => throw new NotSupportedException(@"The SOCKS5 server named its UDP relay by domain name.")
+				_ => throw new NotSupportedException("The SOCKS5 server named its UDP relay by domain name.")
 			};
 
 			// 连接后只收得到中继发来的数据报
@@ -53,7 +55,7 @@ public sealed class Socks5UdpProxy(IPEndPoint localEndPoint, IPEndPoint server, 
 		}
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public ValueTask CloseAsync(CancellationToken cancellationToken = default)
 	{
 		_association?.Dispose();
@@ -61,10 +63,10 @@ public sealed class Socks5UdpProxy(IPEndPoint localEndPoint, IPEndPoint server, 
 		return default;
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public async ValueTask SendToAsync(ReadOnlyMemory<byte> datagram, IPEndPoint remote, CancellationToken cancellationToken = default)
 	{
-		Association association = _association ?? throw new InvalidOperationException(@"SOCKS5 UDP association is not established.");
+		Association association = Connected;
 
 		Socks5UdpHeader header = new(new Socks5Address(remote));
 		byte[] buffer = ArrayPool<byte>.Shared.Rent(header.EncodedLength + datagram.Length);
@@ -81,41 +83,55 @@ public sealed class Socks5UdpProxy(IPEndPoint localEndPoint, IPEndPoint server, 
 		}
 	}
 
-	/// <inheritdoc />
-	public async ValueTask<UdpProxyReceiveResult> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+	/// <inheritdoc/>
+	/// <remarks>Discards fragmented datagrams and datagrams whose sender is identified by domain name.</remarks>
+	public async ValueTask<UdpProxyReceiveResult?> ReceiveFromAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 	{
-		Association association = _association ?? throw new InvalidOperationException(@"SOCKS5 UDP association is not established.");
+		Association association = Connected;
+		byte[]? rented = buffer.Length < ushort.MaxValue ? ArrayPool<byte>.Shared.Rent(Math.Min(ushort.MaxValue, buffer.Length + Socks5UdpHeader.MaxEncodedLength)) : null;
+		Memory<byte> datagram = rented is null ? buffer : rented;
 
-		while (true)
+		try
 		{
-			SocketReceiveMessageFromResult result = await association.Udp.ReceiveMessageFromAsync(buffer, SocketFlags.None, association.Relay, cancellationToken);
-			Memory<byte> received = buffer.Slice(0, result.ReceivedBytes);
-
-			// 不支持分片，按 RFC 1928 丢弃；结果只能表示 IP 来源，以域名为来源的也丢弃
-			if (Socks5UdpHeader.Decode(received, out Socks5UdpHeader header, out int headerLength) is not OperationStatus.Done || header is not { Fragment: 0, Address.Type: not Socks5AddressType.DomainName })
+			while (true)
 			{
-				continue;
+				// SOCKS5 头不占用调用方提供的有效载荷空间。
+				SocketReceiveMessageFromResult result = await association.Udp.ReceiveMessageFromAsync(datagram, SocketFlags.None, association.Relay, cancellationToken);
+				Memory<byte> received = datagram.Slice(0, result.ReceivedBytes);
+
+				// 不支持分片，按 RFC 1928 丢弃；结果只能表示 IP 来源，以域名为来源的也丢弃。
+				if ((result.SocketFlags & SocketFlags.Truncated) is not 0 || Socks5UdpHeader.Decode(received, out Socks5UdpHeader header, out int headerLength) is not OperationStatus.Done || header is not { Fragment: 0, Address.Type: not Socks5AddressType.DomainName })
+				{
+					continue;
+				}
+
+				Memory<byte> payload = received.Slice(headerLength);
+
+				if (payload.Length > buffer.Length)
+				{
+					throw new SocketException((int)SocketError.MessageSize);
+				}
+
+				payload.Span.CopyTo(buffer.Span);
+				return new UdpProxyReceiveResult(payload.Length, (IPEndPoint)header.Address.ToEndPoint(), new IPEndPoint(result.PacketInformation.Address, association.LocalPort));
 			}
-
-			IPEndPoint remote = (IPEndPoint)header.Address.ToEndPoint();
-			Memory<byte> payload = received.Slice(headerLength);
-
-			// 去掉头部，数据在 buffer 内前移；Span.CopyTo 允许源与目标重叠
-			payload.Span.CopyTo(buffer.Span);
-
-			return new UdpProxyReceiveResult(payload.Length, remote, new IPEndPoint(result.PacketInformation.Address, association.LocalPort));
+		}
+		finally
+		{
+			if (rented is not null)
+			{
+				ArrayPool<byte>.Shared.Return(rented);
+			}
 		}
 	}
 
-	/// <inheritdoc />
+	/// <inheritdoc/>
 	public ValueTask DisposeAsync()
 	{
-		return CloseAsync(CancellationToken.None);
+		return CloseAsync();
 	}
 
-	/// <summary>
-	/// The UDP association lasts as long as <paramref name="Control"/>, the TCP connection that requested it.
-	/// </summary>
+	// The TCP control connection must outlive the UDP association.
 	private readonly record struct Association(Socket Control, Socket Udp, IPEndPoint Relay, int LocalPort) : IDisposable
 	{
 		public void Dispose()

@@ -1,77 +1,30 @@
+using System.Buffers.Binary;
+
 namespace STUN.Tests;
 
-/// <summary>
-/// Raw message bytes for tests. Assembles Binding Success Responses byte by byte and parses them with <see cref="StunMessage5389.TryParse(ReadOnlySpan{byte}, out StunMessage5389?)"/>,
-/// so tests can feed attribute values that the library itself never encodes.
-/// </summary>
-public static class RawStunMessage
+internal static class RawStunMessage
 {
-	/// <summary>
-	/// XOR-MAPPED-ADDRESS value of the RFC 5769 §2.2 Sample IPv4 Response: 192.0.2.1:32853.
-	/// </summary>
-	public const string Rfc5769XorMappedAddress = "0001A147E112A643";
+	internal const string TransactionId = "B7E7A701BC34D686FA87DFAE";
 
-	public const string UnknownFamily = "0003A147E112A643";
+	public static ReadOnlyMemory<byte> NotStun { get; } = Enumerable.Repeat(byte.MaxValue, StunMessage.HeaderLength).ToArray();
 
-	public const string IPv4FamilyWithIPv6Length = "0001A1470113A9FAA5D3F179BC25F4B5BED2B9D9";
-
-	public const string IPv6FamilyWithIPv4Length = "0002A147E112A643";
-
-	/// <summary>
-	/// SOFTWARE value "hello", whose 5 bytes need 3 bytes of padding.
-	/// </summary>
-	public const string Hello = "68656C6C6F";
-
-	/// <summary>
-	/// The RFC 5389 magic cookie followed by the RFC 5769 transaction ID.
-	/// </summary>
-	public static ReadOnlySpan<byte> MagicCookieAndTransactionId =>
-	[
-		0x21, 0x12, 0xa4, 0x42,
-		0xb7, 0xe7, 0xa7, 0x01,
-		0xbc, 0x34, 0xd6, 0x86,
-		0xfa, 0x87, 0xdf, 0xae
-	];
-
-	/// <summary>
-	/// A header-sized run of 0xFF bytes. Its message type 0xFFFF has the 2 most significant bits set, so it never parses as a STUN message.
-	/// </summary>
-	public static ReadOnlyMemory<byte> NotStun { get; } = Enumerable.Repeat(byte.MaxValue, StunMessage5389.HeaderLength).ToArray();
-
-	public static StunMessage5389 Parse(params ReadOnlySpan<(AttributeType Type, string Value)> attributes)
+	internal static StunMessage Parse(ReadOnlySpan<byte> bytes)
 	{
-		byte[] buffer = Build(attributes);
-
-		if (!StunMessage5389.TryParse(buffer, out StunMessage5389? message) || message.Attributes.Length != attributes.Length)
-		{
-			throw new InvalidOperationException(@"The raw STUN message is not framed correctly.");
-		}
-
-		return message;
+		return StunMessage.TryParse(bytes, out StunMessage? message) ? message : throw new InvalidOperationException("Invalid test message.");
 	}
 
-	public static byte[] Build(params ReadOnlySpan<(AttributeType Type, string Value)> attributes)
+	internal static byte[] Build(params ReadOnlySpan<(AttributeType Type, string Value)> attributes)
 	{
 		List<byte> body = [];
-
 		foreach ((AttributeType type, string value) in attributes)
 		{
-			byte[] valueBytes = Convert.FromHexString(value);
-			body.AddRange([.. BigEndian((ushort)type), .. BigEndian((ushort)valueBytes.Length), .. valueBytes]);
-			body.AddRange(new byte[(4 - valueBytes.Length % 4) % 4]);
+			byte[] bytes = Convert.FromHexString(value);
+			body.AddRange([(byte)((ushort)type >> 8), (byte)type, (byte)(bytes.Length >> 8), (byte)bytes.Length]);
+			body.AddRange(bytes);
+			body.AddRange(new byte[(4 - bytes.Length % 4) % 4]);
 		}
-
-		return
-		[
-			0x01, 0x01, // Binding Success Response
-			.. BigEndian((ushort)body.Count),
-			.. MagicCookieAndTransactionId,
-			.. body
-		];
-	}
-
-	private static byte[] BigEndian(ushort value)
-	{
-		return [(byte)(value >> 8), (byte)value];
+		byte[] result = [0x01, 0x01, 0, 0, 0x21, 0x12, 0xA4, 0x42, .. Convert.FromHexString(TransactionId), .. body];
+		BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(2), (ushort)body.Count);
+		return result;
 	}
 }

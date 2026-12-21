@@ -188,7 +188,7 @@ static async Task<int> RunTestAsync<TService, TResult>(IReadOnlyList<ResultRow<T
 
 	void Fill(TResult result)
 	{
-		for (int index = 0; index < rows.Count; index++)
+		for (int index = 0; index < rows.Count; ++index)
 		{
 			ResultRow<TResult> row = rows[index];
 			table.UpdateCell(index, 1, $"[{row.Color}]{row.Value(result)?.ToString()?.EscapeMarkup() ?? string.Empty}[/]");

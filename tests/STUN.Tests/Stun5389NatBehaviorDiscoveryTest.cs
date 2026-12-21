@@ -1,88 +1,41 @@
-using System.Diagnostics;
 using static STUN.Tests.TestResponses;
 
 namespace STUN.Tests;
 
-/// <summary>
-/// The tests that a <see cref="Stun5389NatBehaviorDiscovery"/> can run, each of which starts with the binding test.
-/// </summary>
-public enum DiscoveryScope
-{
-	BindingTest,
-	MappingBehaviorTest,
-	FilteringBehaviorTest,
-	Query
-}
-
 public sealed class Stun5389NatBehaviorDiscoveryTest
 {
-	private static readonly IPEndPoint MappedAddress1 = IPEndPoint.Parse(@"1.1.1.1:114");
-	private static readonly IPEndPoint MappedAddress2 = IPEndPoint.Parse(@"1.1.1.1:514");
-	private static readonly IPEndPoint MappedAddress3 = IPEndPoint.Parse(@"1.1.1.1:810");
-	private static readonly IPEndPoint ServerAddress = IPEndPoint.Parse(@"2.2.2.2:1919");
-	private static readonly IPEndPoint ChangedAddress1 = IPEndPoint.Parse(@"3.3.3.3:23333");
-	private static readonly IPEndPoint ChangedAddress2 = IPEndPoint.Parse(@"3.3.3.3:1919");
-
-	/// <summary>
-	/// The binding test response through a NAT from a server whose OTHER-ADDRESS is <see cref="ChangedAddress1"/>.
-	/// </summary>
-	private static StunResponse BindingResponse => Response(ServerAddress, MappedAddress1, ChangedAddress1);
+	private static readonly IPEndPoint MappedAddress1 = IPEndPoint.Parse("1.1.1.1:114");
+	private static readonly IPEndPoint MappedAddress2 = IPEndPoint.Parse("1.1.1.1:514");
+	private static readonly IPEndPoint ServerAddress = IPEndPoint.Parse("2.2.2.2:1919");
+	private static readonly IPEndPoint OtherAddress = IPEndPoint.Parse("3.3.3.3:23333");
+	private static readonly IPEndPoint ChangedIp = new(OtherAddress.Address, ServerAddress.Port);
+	private static readonly IPEndPoint ChangedPort = new(ServerAddress.Address, OtherAddress.Port);
 
 	private static StunResult5389 BindingSucceeded => new()
 	{
 		BindingTestResult = BindingTestResult.Success,
 		PublicEndPoint = MappedAddress1,
-		OtherEndPoint = ChangedAddress1,
+		OtherEndPoint = OtherAddress,
 		LocalEndPoint = LocalAddress1
 	};
 
-	private static Stun5389NatBehaviorDiscovery Start(DiscoveryScope scope)
+	[Test]
+	public async Task BindingFailsWithoutResponseAsync()
 	{
 		Stun5389NatBehaviorDiscovery session = new(ServerAddress);
-		_ = scope switch
-		{
-			DiscoveryScope.BindingTest => session.CreateBindingTest(),
-			DiscoveryScope.MappingBehaviorTest => session.CreateMappingBehaviorTest(),
-			DiscoveryScope.FilteringBehaviorTest => session.CreateFilteringBehaviorTest(),
-			DiscoveryScope.Query => session.CreateQuery(),
-			_ => throw new UnreachableException()
-		};
-		return session;
-	}
-
-	/// <summary>
-	/// Passes <paramref name="response"/> to <paramref name="session"/>, which must ask for another request and update its result to <paramref name="expected"/>.
-	/// </summary>
-	private static async Task AssertContinuesAsync(Stun5389NatBehaviorDiscovery session, StunResponse? response, StunResult5389 expected)
-	{
-		await Assert.That(session.GotResponse(response)).IsNotNull();
-		await Assert.That(session.Result).IsEqualTo(expected);
-	}
-
-	/// <summary>
-	/// Passes <paramref name="response"/> to <paramref name="session"/>, which must end with the result <paramref name="expected"/>.
-	/// </summary>
-	private static async Task AssertEndsAsync(Stun5389NatBehaviorDiscovery session, StunResponse? response, StunResult5389 expected)
-	{
-		await Assert.That(session.GotResponse(response)).IsNull();
-		await Assert.That(session.Result).IsEqualTo(expected);
+		session.HandleTimeout();
+		await AssertEndsAsync(session, new StunResult5389 { BindingTestResult = BindingTestResult.Fail });
 	}
 
 	[Test]
-	[MatrixDataSource]
-	public async Task BindingTestFailsWithoutResponseAsync([Matrix] DiscoveryScope scope)
+	public async Task BindingRequiresXorMappedAddressAsync()
 	{
-		await AssertEndsAsync(Start(scope), null, new StunResult5389
-		{
-			BindingTestResult = BindingTestResult.Fail
-		});
-	}
-
-	[Test]
-	[MatrixDataSource]
-	public async Task BindingTestReportsUnsupportedServerWithoutMappedAddressAsync([Matrix] DiscoveryScope scope)
-	{
-		await AssertEndsAsync(Start(scope), Response(ServerAddress), new StunResult5389
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Binding);
+		StunRequest request = session.Request ?? throw new InvalidOperationException();
+		StunMessageBuilder builder = new(StunMessageType.BindingResponse, request.Message.TransactionId);
+		builder.AddAddress(AttributeType.MappedAddress, MappedAddress1);
+		await Assert.That(session.Receive(builder.Build(), ServerAddress, LocalAddress1)).IsTrue();
+		await AssertEndsAsync(session, new StunResult5389
 		{
 			BindingTestResult = BindingTestResult.UnsupportedServer,
 			LocalEndPoint = LocalAddress1
@@ -90,169 +43,274 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 	}
 
 	[Test]
-	public async Task BindingTestSucceedsWithMappedAddressAsync()
+	public async Task BindingAloneNeedsNoOtherAddressAsync()
 	{
-		await AssertEndsAsync(Start(DiscoveryScope.BindingTest), BindingResponse, BindingSucceeded);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Binding);
+		await ReplyAsync(session, ServerAddress, MappedAddress1);
+		await AssertEndsAsync(session, BindingSucceeded with { OtherEndPoint = null });
 	}
 
 	[Test]
-	[MatrixDataSource]
-	public async Task InvalidOtherAddressReportsUnsupportedServerAsync(
-		[Matrix(DiscoveryScope.MappingBehaviorTest, DiscoveryScope.FilteringBehaviorTest, DiscoveryScope.Query)] DiscoveryScope scope,
-		[Matrix(null, @"2.2.2.2:810", @"3.3.3.3:1919")] string? other)
+	[Arguments(StunTest.Mapping, null)]
+	[Arguments(StunTest.Filtering, "2.2.2.2:23333")]
+	[Arguments(StunTest.Query, "3.3.3.3:1919")]
+	[Arguments(StunTest.Mapping, "[2001:db8::1]:3478")]
+	public async Task RequiresAlternateIpAndPortAsync(StunTest test, string? other)
 	{
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, test);
 		IPEndPoint? otherAddress = other is null ? null : IPEndPoint.Parse(other);
-		StunResponse response = Response(ServerAddress, MappedAddress1, otherAddress);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, otherAddress);
 		StunResult5389 expected = BindingSucceeded with { OtherEndPoint = otherAddress };
-
-		await AssertEndsAsync(Start(scope), response, scope is DiscoveryScope.MappingBehaviorTest
+		await AssertEndsAsync(session, test is StunTest.Mapping
 			? expected with { MappingBehavior = MappingBehavior.UnsupportedServer }
 			: expected with { FilteringBehavior = FilteringBehavior.UnsupportedServer });
 	}
 
 	[Test]
-	public async Task MappingTestReportsDirectWhenMappedAddressIsLocalAsync()
+	[Arguments(true, MappingBehavior.Direct)]
+	[Arguments(false, MappingBehavior.EndpointIndependent)]
+	public async Task MappingStopsWhenNoDestinationDependentMappingIsFoundAsync(bool direct, MappingBehavior expected)
 	{
-		StunResponse response = Response(ServerAddress, MappedAddress1, ChangedAddress1, local: MappedAddress1);
-
-		await AssertEndsAsync(Start(DiscoveryScope.MappingBehaviorTest), response, BindingSucceeded with
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Mapping);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress, direct ? MappedAddress1 : LocalAddress1);
+		if (!direct)
 		{
-			MappingBehavior = MappingBehavior.Direct,
-			LocalEndPoint = MappedAddress1
-		});
+			await AssertRequestAsync(session, ChangedIp);
+			await ReplyAsync(session, ChangedIp, MappedAddress1);
+		}
+		await AssertEndsAsync(session, BindingSucceeded with { MappingBehavior = expected, LocalEndPoint = direct ? MappedAddress1 : LocalAddress1 });
 	}
 
 	[Test]
-	public async Task MappingTestReportsEndpointIndependentWhenTest2KeepsMappingAsync()
+	[Arguments("1.1.1.1:514", MappingBehavior.AddressDependent)]
+	[Arguments("1.1.1.1:114", MappingBehavior.AddressAndPortDependent)]
+	public async Task MappingComparesThirdResponseWithSecondMappingAsync(string mapped, MappingBehavior expected)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
-
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertEndsAsync(session, Response(ChangedAddress2, MappedAddress1), BindingSucceeded with { MappingBehavior = MappingBehavior.EndpointIndependent });
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Mapping);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		await ReplyAsync(session, ChangedIp, MappedAddress2);
+		await AssertRequestAsync(session, OtherAddress);
+		await ReplyAsync(session, OtherAddress, IPEndPoint.Parse(mapped));
+		await AssertEndsAsync(session, BindingSucceeded with { MappingBehavior = expected });
 	}
 
 	[Test]
-	[Arguments(true, MappingBehavior.AddressDependent)]
-	[Arguments(false, MappingBehavior.AddressAndPortDependent)]
-	public async Task MappingTestConcludesFromTest3MappingAsync(bool sameMapping, MappingBehavior expected)
+	[Arguments(2)]
+	[Arguments(3)]
+	public async Task MappingCannotCompareDifferentLocalBindingsAsync(int step)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Mapping);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		if (step is 3)
+		{
+			await ReplyAsync(session, ChangedIp, MappedAddress2);
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertContinuesAsync(session, Response(ChangedAddress2, MappedAddress2), BindingSucceeded);
-		// Test III compares its mapping with test II
-		await AssertEndsAsync(session, Response(ChangedAddress1, sameMapping ? MappedAddress2 : MappedAddress3), BindingSucceeded with { MappingBehavior = expected });
+		await ReplyAsync(session, step is 2 ? ChangedIp : OtherAddress, MappedAddress1, local: new IPEndPoint(LocalAddress1.Address, LocalAddress1.Port + 1));
+		await Assert.That(session.Result.MappingBehavior).IsEqualTo(MappingBehavior.Fail);
+		await Assert.That(session.Request).IsNull();
 	}
 
 	[Test]
-	[MatrixDataSource]
-	public async Task MappingTestFailsWithoutTest2MappingAsync([Matrix] bool hasResponse)
+	[Arguments(2, true, null)]
+	[Arguments(2, false, 400)]
+	[Arguments(3, true, null)]
+	[Arguments(3, false, null)]
+	public async Task MappingFailsWithoutSuccessfulMappingAsync(int step, bool timeout, int? error)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Mapping);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		if (step is 3)
+		{
+			await ReplyAsync(session, ChangedIp, MappedAddress2);
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertEndsAsync(session, hasResponse ? Response(ChangedAddress2) : null, BindingSucceeded with { MappingBehavior = MappingBehavior.Fail });
+		if (timeout)
+		{
+			session.HandleTimeout();
+		}
+		else
+		{
+			await ReplyAsync(session, step is 2 ? ChangedIp : OtherAddress, error is null ? null : MappedAddress1, error: error);
+		}
+
+		await AssertEndsAsync(session, BindingSucceeded with { MappingBehavior = MappingBehavior.Fail });
 	}
 
 	[Test]
-	[MatrixDataSource]
-	public async Task MappingTestFailsWithoutTest3MappingAsync([Matrix] bool hasResponse)
+	[Arguments(StunTest.Filtering, "3.3.3.3:23333", FilteringBehavior.EndpointIndependent)]
+	[Arguments(StunTest.Query, "2.2.2.2:1919", FilteringBehavior.UnsupportedServer)]
+	[Arguments(StunTest.Filtering, "3.3.3.3:810", FilteringBehavior.UnsupportedServer)]
+	public async Task FilteringTest2RequiresAlternateSourceAsync(StunTest test, string remote, FilteringBehavior expected)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.MappingBehaviorTest);
-
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertContinuesAsync(session, Response(ChangedAddress2, MappedAddress2), BindingSucceeded);
-		await AssertEndsAsync(session, hasResponse ? Response(ChangedAddress1) : null, BindingSucceeded with { MappingBehavior = MappingBehavior.Fail });
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, test);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		await AssertRequestAsync(session, ServerAddress, StunChange.Ip | StunChange.Port);
+		await ReplyAsync(session, IPEndPoint.Parse(remote), MappedAddress1);
+		await AssertEndsAsync(session, BindingSucceeded with { FilteringBehavior = expected });
 	}
 
 	[Test]
-	[Arguments(true, FilteringBehavior.EndpointIndependent)]
-	[Arguments(false, FilteringBehavior.UnsupportedServer)]
-	public async Task FilteringTestConcludesFromTest2SourceAsync(bool responseFromOtherAddress, FilteringBehavior expected)
+	[Arguments(StunTest.Filtering, null, FilteringBehavior.AddressAndPortDependent)]
+	[Arguments(StunTest.Filtering, "2.2.2.2:23333", FilteringBehavior.AddressDependent)]
+	[Arguments(StunTest.Query, "2.2.2.2:1919", FilteringBehavior.UnsupportedServer)]
+	[Arguments(StunTest.Filtering, "3.3.3.3:23333", FilteringBehavior.UnsupportedServer)]
+	public async Task FilteringTest3RequiresOnlyAlternatePortAsync(StunTest test, string? remote, FilteringBehavior expected)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.FilteringBehaviorTest);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, test);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		session.HandleTimeout();
+		await AssertRequestAsync(session, ServerAddress, StunChange.Port);
+		if (remote is null)
+		{
+			session.HandleTimeout();
+		}
+		else
+		{
+			await ReplyAsync(session, IPEndPoint.Parse(remote), MappedAddress1);
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		// Test II requires a response from OtherAddress
-		await AssertEndsAsync(session, Response(responseFromOtherAddress ? ChangedAddress1 : ServerAddress), BindingSucceeded with { FilteringBehavior = expected });
+		await AssertEndsAsync(session, BindingSucceeded with { FilteringBehavior = expected });
 	}
 
 	[Test]
-	[Arguments(null, FilteringBehavior.AddressAndPortDependent)]
-	[Arguments(@"2.2.2.2:810", FilteringBehavior.AddressDependent)]
-	[Arguments(@"2.2.2.2:1919", FilteringBehavior.UnsupportedServer)]
-	public async Task FilteringTestConcludesFromTest3SourceAsync(string? respondingServer, FilteringBehavior expected)
-	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.FilteringBehaviorTest);
-
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertContinuesAsync(session, null, BindingSucceeded);
-		// Test III requires a response from the same IP and a different port
-		await AssertEndsAsync(session, respondingServer is null ? null : Response(IPEndPoint.Parse(respondingServer)), BindingSucceeded with { FilteringBehavior = expected });
-	}
-
-	/// <summary>
-	/// Walks through every request a query can send and checks its target and CHANGE-REQUEST flags against RFC 5780 §4.3 and §4.4.
-	/// </summary>
-	[Test]
-	public async Task QuerySendsRequestsInRfc5780OrderAsync()
+	[Arguments(1)]
+	[Arguments(2)]
+	[Arguments(3)]
+	public async Task ErrorResponsesNeverProveConnectivityOrFilteringAsync(int step)
 	{
 		Stun5389NatBehaviorDiscovery session = new(ServerAddress);
+		if (step > 1)
+		{
+			await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		}
+		if (step > 2)
+		{
+			session.HandleTimeout();
+		}
 
-		await Assert.That(DiscoveryRequest.From(session.CreateQuery())).IsEqualTo(new DiscoveryRequest(ServerAddress));
-		// Filtering test II: the primary address, changing both IP and port
-		await Assert.That(DiscoveryRequest.From(session.GotResponse(BindingResponse))).IsEqualTo(new DiscoveryRequest(ServerAddress, ChangeIp: true, ChangePort: true));
-		// Filtering test III, after test II gets no response: the primary address, changing only the port
-		await Assert.That(DiscoveryRequest.From(session.GotResponse(null))).IsEqualTo(new DiscoveryRequest(ServerAddress, ChangePort: true));
-		// Mapping test II, after filtering test III gets no response: the alternate IP and the primary port
-		await Assert.That(DiscoveryRequest.From(session.GotResponse(null))).IsEqualTo(new DiscoveryRequest(new IPEndPoint(ChangedAddress1.Address, ServerAddress.Port)));
-		// Mapping test III, after test II gets a different mapping: the alternate address and port
-		await Assert.That(DiscoveryRequest.From(session.GotResponse(Response(ChangedAddress2, MappedAddress2)))).IsEqualTo(new DiscoveryRequest(ChangedAddress1));
+		IPEndPoint remote = step switch
+		{
+			1 => ServerAddress,
+			2 => OtherAddress,
+			_ => ChangedPort
+		};
+		await ReplyAsync(session, remote, MappedAddress1, OtherAddress, error: 400);
+		await AssertEndsAsync(session, step is 1
+			? new StunResult5389 { BindingTestResult = BindingTestResult.Fail, LocalEndPoint = LocalAddress1 }
+			: BindingSucceeded with { FilteringBehavior = FilteringBehavior.UnsupportedServer });
 	}
 
 	[Test]
-	public async Task QueryReportsDirectMappingWithAddressAndPortDependentFilteringAsync()
+	public async Task QueryFiltersBeforeMappingAsync()
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.Query);
-		StunResult5389 direct = BindingSucceeded with { LocalEndPoint = MappedAddress1 };
-
-		await AssertContinuesAsync(session, Response(ServerAddress, MappedAddress1, ChangedAddress1, local: MappedAddress1), direct);
-		await AssertContinuesAsync(session, null, direct);
-		await AssertEndsAsync(session, null, direct with
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress);
+		await AssertRequestAsync(session, ServerAddress);
+		await Assert.That(session.Request?.Message.IsClassic).IsFalse();
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		await AssertRequestAsync(session, ServerAddress, StunChange.Ip | StunChange.Port);
+		session.HandleTimeout();
+		await AssertRequestAsync(session, ServerAddress, StunChange.Port);
+		session.HandleTimeout();
+		await AssertRequestAsync(session, ChangedIp);
+		await ReplyAsync(session, ChangedIp, MappedAddress2);
+		await AssertRequestAsync(session, OtherAddress);
+		await ReplyAsync(session, OtherAddress, MappedAddress2);
+		await AssertEndsAsync(session, BindingSucceeded with
 		{
-			MappingBehavior = MappingBehavior.Direct,
-			FilteringBehavior = FilteringBehavior.AddressAndPortDependent
+			FilteringBehavior = FilteringBehavior.AddressAndPortDependent,
+			MappingBehavior = MappingBehavior.AddressDependent
 		});
 	}
 
 	[Test]
-	public async Task QueryReportsAddressDependentMappingWithEndpointIndependentFilteringAsync()
+	[Arguments(true)]
+	[Arguments(false)]
+	public async Task QueryMapsAfterSuccessfulFilteringAsync(bool direct)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.Query);
-		StunResult5389 filtered = BindingSucceeded with { FilteringBehavior = FilteringBehavior.EndpointIndependent };
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress, direct ? MappedAddress1 : LocalAddress1);
+		await ReplyAsync(session, OtherAddress, MappedAddress1);
+		if (!direct)
+		{
+			await AssertRequestAsync(session, ChangedIp);
+			await ReplyAsync(session, ChangedIp, MappedAddress1);
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertContinuesAsync(session, Response(ChangedAddress1), filtered);
-		await AssertContinuesAsync(session, Response(ChangedAddress2, MappedAddress2), filtered);
-		await AssertEndsAsync(session, Response(ChangedAddress1, MappedAddress2), filtered with { MappingBehavior = MappingBehavior.AddressDependent });
+		await AssertEndsAsync(session, BindingSucceeded with
+		{
+			FilteringBehavior = FilteringBehavior.EndpointIndependent,
+			MappingBehavior = direct ? MappingBehavior.Direct : MappingBehavior.EndpointIndependent,
+			LocalEndPoint = direct ? MappedAddress1 : LocalAddress1
+		});
 	}
 
 	[Test]
-	public async Task QuerySkipsMappingWhenFilteringTest2ReportsUnsupportedServerAsync()
+	[Arguments(StunTransport.Tcp, false)]
+	[Arguments(StunTransport.Dtls, true)]
+	public async Task NonUdpQueryOnlyMapsAsync(StunTransport transport, bool direct)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.Query);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, transport: transport);
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress, direct ? MappedAddress1 : LocalAddress1);
+		if (!direct)
+		{
+			await AssertRequestAsync(session, ChangedIp);
+			await Assert.That(session.Result.FilteringBehavior).IsEqualTo(FilteringBehavior.Unknown);
+			await ReplyAsync(session, ChangedIp, MappedAddress2);
+			await AssertRequestAsync(session, OtherAddress);
+			await ReplyAsync(session, OtherAddress, MappedAddress2);
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertEndsAsync(session, Response(ServerAddress), BindingSucceeded with { FilteringBehavior = FilteringBehavior.UnsupportedServer });
+		await AssertEndsAsync(session, BindingSucceeded with
+		{
+			FilteringBehavior = FilteringBehavior.None,
+			MappingBehavior = direct ? MappingBehavior.Direct : MappingBehavior.AddressDependent,
+			LocalEndPoint = direct ? MappedAddress1 : LocalAddress1
+		});
 	}
 
 	[Test]
-	public async Task QuerySkipsMappingWhenFilteringTest3ReportsUnsupportedServerAsync()
+	[Arguments(StunTransport.Tcp, false)]
+	[Arguments(StunTransport.Dtls, true)]
+	public async Task NonUdpQueryEndsWithoutFilteringWhenMappingCannotStartAsync(StunTransport transport, bool hasResponse)
 	{
-		Stun5389NatBehaviorDiscovery session = Start(DiscoveryScope.Query);
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, transport: transport);
+		if (hasResponse)
+		{
+			await ReplyAsync(session, ServerAddress, MappedAddress1);
+		}
+		else
+		{
+			session.HandleTimeout();
+		}
 
-		await AssertContinuesAsync(session, BindingResponse, BindingSucceeded);
-		await AssertContinuesAsync(session, null, BindingSucceeded);
-		await AssertEndsAsync(session, Response(ServerAddress), BindingSucceeded with { FilteringBehavior = FilteringBehavior.UnsupportedServer });
+		StunResult5389 expected = hasResponse
+			? BindingSucceeded with { OtherEndPoint = null, MappingBehavior = MappingBehavior.UnsupportedServer }
+			: new() { BindingTestResult = BindingTestResult.Fail };
+		await AssertEndsAsync(session, expected with { FilteringBehavior = FilteringBehavior.None });
+	}
+
+	[Test]
+	[Arguments(StunTransport.Tcp)]
+	[Arguments(StunTransport.Dtls)]
+	public async Task RejectsExplicitFilteringWithoutUdpAsync(StunTransport transport)
+	{
+		await Assert.That(() => new Stun5389NatBehaviorDiscovery(ServerAddress, StunTest.Filtering, transport: transport)).Throws<ArgumentException>();
+	}
+
+	[Test]
+	public async Task IgnoresResponsesFromPreviousTransactionsAndAfterCompletionAsync()
+	{
+		Stun5389NatBehaviorDiscovery session = new(ServerAddress, StunTest.Mapping);
+		StunRequest first = session.Request ?? throw new InvalidOperationException();
+		await ReplyAsync(session, ServerAddress, MappedAddress1, OtherAddress);
+		StunRequest? second = session.Request;
+		await Assert.That(session.Receive(Response(first.Message, MappedAddress1), ChangedIp, LocalAddress1)).IsFalse();
+		await Assert.That(session.Request).IsSameReferenceAs(second);
+		await Assert.That(session.Result).IsEqualTo(BindingSucceeded);
+		await ReplyAsync(session, ChangedIp, MappedAddress1);
+		session.HandleTimeout();
+		await Assert.That(session.Receive(Response(first.Message, MappedAddress1), ServerAddress, LocalAddress1)).IsFalse();
+		await AssertEndsAsync(session, BindingSucceeded with { MappingBehavior = MappingBehavior.EndpointIndependent });
 	}
 }
