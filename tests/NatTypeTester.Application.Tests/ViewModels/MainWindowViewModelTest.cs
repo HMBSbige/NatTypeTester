@@ -50,7 +50,8 @@ public sealed class MainWindowViewModelTest
 	{
 		TaskCompletionSource<NatBehaviorResult> response = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
-		service.TestAsync(AnyArgs()).Returns(() => response.Task);
+		Arg<IProgress<NatBehaviorResult>?> progressArg = Any();
+		service.TestAsync(Any(), Any(), Any(), progressArg, Any()).Returns(() => response.Task);
 		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
 		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
 		Task<Exception> notification = test.TestCommand.ThrownExceptions.FirstAsync(cancellationToken);
@@ -58,7 +59,7 @@ public sealed class MainWindowViewModelTest
 
 		await Assert.That(test.IsTesting).IsTrue();
 		await Assert.That(test.CurrentTestType).IsEqualTo(StunTestType.Combining);
-		IProgress<NatBehaviorResult> progress = service.Invocations.Single().Arguments.OfType<IProgress<NatBehaviorResult>>().Single();
+		IProgress<NatBehaviorResult> progress = await Assert.That(progressArg.Values.Single()).IsNotNull();
 		NatBehaviorResult binding = new() { BindingTestResult = BindingTestResult.Success };
 		Task<ResultRowState> reported = test.WhenChanged(static viewModel => viewModel.BindingRow).Skip(1).FirstAsync(cancellationToken);
 		progress.Report(binding);

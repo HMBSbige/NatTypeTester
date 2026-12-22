@@ -100,6 +100,8 @@ public sealed class AppConfigManagerTest : IDisposable
 		bool isSavedEarly = File.Exists(ConfigPath);
 		time.Advance(TimeSpan.FromMilliseconds(1));
 		await fileSaved.Task.WaitAsync(cancellationToken);
+		// Windows 可能在重命名句柄关闭前发出通知，等保存释放锁后再打开文件。
+		await manager.GetAsync(cancellationToken);
 
 		JsonObject? saved = JsonNode.Parse(await File.ReadAllTextAsync(ConfigPath, cancellationToken)) as JsonObject;
 

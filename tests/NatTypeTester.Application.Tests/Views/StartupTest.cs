@@ -44,14 +44,14 @@ public sealed class StartupTest(HeadlessSession session)
 			window.UpdateLayout();
 			string hint = NatTypeTesterLanguage.Current.MappingIndependentDescription;
 			await Assert.That(AutomationProperties.GetHelpText(value)).IsEqualTo(hint);
-			await Assert.That(row.GetVisualDescendants().OfType<Control>().Any(control => Equals(ToolTip.GetTip(control), hint))).IsTrue();
-			await Assert.That(row.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == hint)).IsFalse();
+			await Assert.That(row.GetVisualDescendants().OfType<Control>()).Contains(control => Equals(ToolTip.GetTip(control), hint));
+			await Assert.That(row.GetVisualDescendants().OfType<TextBlock>()).DoesNotContain(text => text.Text == hint);
 
 			Point point = CenterInWindow(value, window);
 			IHeadlessTouchPointer touch = window.TouchBegin(point);
 			window.TouchEnd(touch, point);
 			window.UpdateLayout();
-			await Assert.That(window.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == hint)).IsTrue();
+			await Assert.That(window.GetVisualDescendants().OfType<TextBlock>()).Contains(text => text.Text == hint);
 		}, cancellationToken);
 	}
 
@@ -97,7 +97,7 @@ public sealed class StartupTest(HeadlessSession session)
 	[Test]
 	public async Task AddressesShareVisibilityButCopyFullEndPointsAsync(CancellationToken cancellationToken)
 	{
-		await InWindowAsync(static async (window, _) =>
+		await InWindowAsync(async (window, _) =>
 		{
 			Click(window, GetRunButton(window));
 			TestResultsView results = window.GetVisualDescendants().OfType<TestResultsView>().Single();
@@ -117,10 +117,11 @@ public sealed class StartupTest(HeadlessSession session)
 			async Task<FluentIcon> CheckCopyAsync(string action, string expected)
 			{
 				Button copy = GetCopyButton(window, action);
-				Click(window, copy);
-				await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(expected);
 				FluentIcon icon = await Assert.That(copy.Content as FluentIcon).IsNotNull();
-				await Assert.That(icon.Icon).IsEqualTo(Icon.Checkmark);
+				Task<Icon> feedback = icon.GetObservable(FluentIcon.IconProperty).Skip(1).FirstAsync(cancellationToken);
+				Click(window, copy);
+				await Assert.That(await feedback).IsEqualTo(Icon.Checkmark);
+				await Assert.That(await clipboard.TryGetTextAsync()).IsEqualTo(expected);
 				return icon;
 			}
 
