@@ -13,15 +13,7 @@ public sealed class TlsTcpProxy(ITcpProxy innerProxy, string targetHost, bool sk
 	/// <inheritdoc/>
 	public bool CanShareLocalEndPoint => innerProxy.CanShareLocalEndPoint;
 
-	private readonly TlsConfiguration _configuration = TlsConfiguration.CreateClient
-	(
-		new TlsClientOptions
-		{
-			TargetHost = targetHost,
-			AllowLegacyMainSecret = true,
-			CertificateValidator = skipCertificateValidation ? InsecureCertificateValidator.Instance : null
-		}
-	);
+	private readonly TlsConfiguration _configuration = TlsConfiguration.CreateClient(StunTlsOptions.Create<TlsClientOptions>(targetHost, skipCertificateValidation));
 
 	/// <inheritdoc/>
 	/// <exception cref="System.Security.Authentication.AuthenticationException">The server certificate was refused.</exception>

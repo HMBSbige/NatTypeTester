@@ -13,15 +13,7 @@ namespace STUN.Proxy;
 /// <remarks>For legacy STUN servers, DTLS 1.2 without the extended master secret is allowed. Sessions are never resumed.</remarks>
 public sealed class DtlsProxy(IUdpProxy innerProxy, string targetHost, bool skipCertificateValidation = false) : IUdpProxy
 {
-	private readonly DtlsConfiguration _configuration = DtlsConfiguration.CreateClient
-	(
-		new DtlsClientOptions
-		{
-			TargetHost = targetHost,
-			AllowLegacyMainSecret = true,
-			CertificateValidator = skipCertificateValidation ? InsecureCertificateValidator.Instance : null
-		}
-	);
+	private readonly DtlsConfiguration _configuration = DtlsConfiguration.CreateClient(StunTlsOptions.Create<DtlsClientOptions>(targetHost, skipCertificateValidation));
 
 	private (DtlsTransport Transport, PeerDatagrams Datagrams)? _session;
 
