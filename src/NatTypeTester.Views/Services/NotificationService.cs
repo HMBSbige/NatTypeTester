@@ -1,45 +1,18 @@
+using System.Runtime.CompilerServices;
+
 namespace NatTypeTester.Views.Services;
 
 internal sealed class NotificationService(ApplicationShell shell) : INotificationService
 {
-	private (TopLevel TopLevel, WindowNotificationManager Manager)? _notificationManagerCache;
-
-	private WindowNotificationManager? NotificationManager
-	{
-		get
-		{
-			TopLevel? topLevel = shell.TopLevel;
-
-			if (topLevel is null)
-			{
-				_notificationManagerCache = null;
-				return null;
-			}
-
-			if (_notificationManagerCache is { } cache && cache.TopLevel == topLevel)
-			{
-				return cache.Manager;
-			}
-
-			WindowNotificationManager manager = CreateNotificationManager(topLevel);
-			_notificationManagerCache = (topLevel, manager);
-			return manager;
-		}
-	}
-
-	private static WindowNotificationManager CreateNotificationManager(TopLevel topLevel)
-	{
-		WindowNotificationManager manager = new(topLevel)
-		{
-			Position = NotificationPosition.TopRight,
-			MaxItems = 3
-		};
-		manager.ApplyTemplate();
-		return manager;
-	}
+	private readonly ConditionalWeakTable<TopLevel, WindowNotificationManager> _managers = new();
 
 	public void Show(string title, string message, AppNotificationType type)
 	{
+		if (shell.TopLevel is not { } topLevel)
+		{
+			return;
+		}
+
 		NotificationType notificationType = type switch
 		{
 			AppNotificationType.Success => NotificationType.Success,
@@ -48,6 +21,13 @@ internal sealed class NotificationService(ApplicationShell shell) : INotificatio
 			AppNotificationType.Information => NotificationType.Information
 		};
 
-		NotificationManager?.Show(new Notification(title, message, notificationType));
+		_managers.GetOrAdd(topLevel, CreateNotificationManager).Show(new Notification(title, message, notificationType));
+	}
+
+	private static WindowNotificationManager CreateNotificationManager(TopLevel topLevel)
+	{
+		WindowNotificationManager manager = new(topLevel) { MaxItems = 3 };
+		manager.ApplyTemplate();
+		return manager;
 	}
 }

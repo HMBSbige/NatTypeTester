@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Notifications;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -142,23 +143,28 @@ public sealed class StartupTest(HeadlessSession session)
 	[Test]
 	public async Task OnlyCurrentCopyFailureShowsNotificationAsync(CancellationToken cancellationToken)
 	{
-		TaskCompletionSource<bool> pending = new();
+		TaskCompletionSource<bool> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		IClipboardServiceMock clipboard = IClipboardService.Mock();
 		clipboard.TrySetTextAsync("192.0.2.1:51234").Returns(() => pending.Task);
 		clipboard.TrySetTextAsync("[2001:db8::1]:62001").Returns(false);
-		INotificationServiceMock notifications = INotificationService.Mock();
 
-		await InWindowAsync(async (window, _) =>
+		await InWindowAsync(async (window, model) =>
 		{
 			Click(window, GetRunButton(window));
 			Click(window, GetCopyButton(window, NatTypeTesterLanguage.Current.CopyLocalEnd));
-			Click(window, GetCopyButton(window, NatTypeTesterLanguage.Current.CopyPublicEnd));
-			notifications.Show(AnyArgs()).WasCalled(Times.Once);
-			pending.SetResult(false);
-			await Task.Yield();
 			clipboard.TrySetTextAsync("192.0.2.1:51234").WasCalled(Times.Once);
-			notifications.Show(AnyArgs()).WasCalled(Times.Once);
-		}, cancellationToken, services => services.AddSingleton<IClipboardService>(clipboard).AddSingleton<INotificationService>(notifications));
+
+			Task<bool> currentCopy = model.CopyEndPointCommand.FirstAsync(cancellationToken);
+			Click(window, GetCopyButton(window, NatTypeTesterLanguage.Current.CopyPublicEnd));
+			await currentCopy;
+			NotificationCard error = await Assert.That(window.GetVisualDescendants().OfType<NotificationCard>()).HasSingleItem();
+			await Assert.That(error.NotificationType).IsEqualTo(NotificationType.Error);
+
+			Task<bool> previousCopy = model.CopyEndPointCommand.FirstAsync(cancellationToken);
+			pending.SetResult(false);
+			await previousCopy;
+			await Assert.That(window.GetVisualDescendants().OfType<NotificationCard>()).HasSingleItem().Item.IsSameReferenceAs(error);
+		}, cancellationToken, services => services.AddSingleton<IClipboardService>(clipboard));
 	}
 
 	private static Button GetCopyButton(Window window, string name)
