@@ -109,6 +109,8 @@ public sealed class StartupTest(HeadlessSession session)
 			}
 
 			await Assert.That(toggle.IsEffectivelyVisible).IsTrue();
+			FluentIcon visibility = await Assert.That(toggle.Content as FluentIcon).IsNotNull();
+			await Assert.That(visibility.Icon).IsEqualTo(Icon.Eye);
 			await Assert.That(GetVisibleValues()).Contains("••••••••:51234").And.Contains("••••••••:62001");
 
 			IClipboard clipboard = await Assert.That(window.Clipboard).IsNotNull();
@@ -134,8 +136,10 @@ public sealed class StartupTest(HeadlessSession session)
 			}
 
 			Click(window, toggle);
+			await Assert.That(visibility.Icon).IsEqualTo(Icon.EyeOff);
 			await Assert.That(GetVisibleValues()).Contains("192.0.2.1:51234").And.Contains("[2001:db8::1]:62001");
 			Click(window, toggle);
+			await Assert.That(visibility.Icon).IsEqualTo(Icon.Eye);
 			await Assert.That(GetVisibleValues()).Contains("••••••••:51234").And.Contains("••••••••:62001");
 		}, cancellationToken);
 	}

@@ -19,10 +19,16 @@
         <Style Selector="Button#AddressVisibility">
             <Setter Property="ToolTip.Tip" Value="{Binding HideAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
             <Setter Property="AutomationProperties.Name" Value="{Binding HideAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+            <Style Selector="^ > ic|FluentIcon">
+                <Setter Property="Icon" Value="EyeOff" />
+            </Style>
         </Style>
         <Style Selector="Button#AddressVisibility.masked">
             <Setter Property="ToolTip.Tip" Value="{Binding ShowAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
             <Setter Property="AutomationProperties.Name" Value="{Binding ShowAddresses, Source={x:Static l:NatTypeTesterLanguage.Current}}" />
+            <Style Selector="^ > ic|FluentIcon">
+                <Setter Property="Icon" Value="Eye" />
+            </Style>
         </Style>
         <Style Selector="Border.address">
             <Setter Property="MinHeight" Value="48" />
@@ -75,10 +81,7 @@
                         <Binding Path="ActiveTest.PublicEndPoint" Converter="{x:Static ObjectConverters.IsNotNull}" />
                     </MultiBinding>
                 </Button.IsVisible>
-                <Panel>
-                    <ic:FluentIcon Icon="Eye" FontSize="18" IsVisible="{Binding Settings.Application.IsAddressHidden}" />
-                    <ic:FluentIcon Icon="EyeOff" FontSize="18" IsVisible="{Binding !Settings.Application.IsAddressHidden}" />
-                </Panel>
+                <ic:FluentIcon FontSize="18" />
             </Button>
             <Panel DockPanel.Dock="Right" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" DataContext="{Binding ActiveTest}">
                 <StackPanel Classes="iconText" IsVisible="{Binding IsTesting}">
