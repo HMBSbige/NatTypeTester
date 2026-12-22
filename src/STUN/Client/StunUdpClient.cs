@@ -18,7 +18,7 @@ public sealed class StunUdpClient(IUdpProxy proxy) : StunClient(proxy.Transport)
 
 	private protected override async ValueTask<TResult> RunCoreAsync<TResult>(IStunDiscovery<TResult> discovery, IProgress<TResult>? progress, CancellationToken cancellationToken)
 	{
-		using (CancellationTokenSource connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+		using (Deadline connect = new(TimeProvider, cancellationToken))
 		{
 			connect.CancelAfter(ReceiveTimeout);
 			try
@@ -37,7 +37,7 @@ public sealed class StunUdpClient(IUdpProxy proxy) : StunClient(proxy.Transport)
 			while (discovery.Request is { } request)
 			{
 				TResult previous = discovery.Result;
-				using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				using Deadline deadline = new(TimeProvider, cancellationToken);
 				try
 				{
 					// The first send to each DTLS endpoint includes its handshake.
@@ -75,7 +75,7 @@ public sealed class StunUdpClient(IUdpProxy proxy) : StunClient(proxy.Transport)
 				break;
 			}
 
-			using CancellationTokenSource retry = CancellationTokenSource.CreateLinkedTokenSource(deadline);
+			using Deadline retry = new(TimeProvider, deadline);
 			retry.CancelAfter(delay);
 			try
 			{

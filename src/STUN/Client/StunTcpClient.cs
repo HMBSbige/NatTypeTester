@@ -45,7 +45,7 @@ public sealed class StunTcpClient(IPEndPoint local, ITcpProxy? proxy = null) : S
 
 	private async ValueTask<bool> ExchangeAsync<TResult>(StunRequest request, IStunDiscovery<TResult> discovery, Dictionary<IPEndPoint, TcpProxyConnection> connections, CancellationToken cancellationToken)
 	{
-		using CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		using Deadline deadline = new(TimeProvider, cancellationToken);
 		try
 		{
 			if (!connections.TryGetValue(request.SendTo, out TcpProxyConnection? connection))

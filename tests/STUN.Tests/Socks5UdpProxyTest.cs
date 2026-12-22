@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using Socks5;
 
 namespace STUN.Tests;
@@ -17,7 +18,7 @@ public sealed class Socks5UdpProxyTest(TestCertificate certificate)
 	public async Task BindingTestSucceedsAsync([Matrix] bool authenticate, CancellationToken cancellationToken)
 	{
 		Socks5Credential? credential = authenticate ? Credential : null;
-		await using UdpStunServer server = UdpStunServer.Responding(Mapped, Interference.None);
+		await using UdpStunServer server = new(Mapped);
 		await using Socks5Relay relay = new(credential);
 		Socks5UdpProxy proxy = new(Loopback, relay.EndPoint, credential);
 		await using StunUdpClient client = new(proxy);
@@ -39,7 +40,7 @@ public sealed class Socks5UdpProxyTest(TestCertificate certificate)
 		await using DtlsStunServer server = new(Loopback, certificate.Context, Mapped, server: new STUN.Server.StunServer(credential) { Fingerprint = true });
 		await using Socks5Relay relay = new();
 		DtlsProxy proxy = new(new Socks5UdpProxy(Loopback, relay.EndPoint), @"localhost", skipCertificateValidation: true);
-		await using StunUdpClient client = new(proxy);
+		await using StunUdpClient client = new(proxy) { TimeProvider = new FakeTimeProvider() };
 
 		StunResult5389 first = await client.QueryAsync(server.EndPoint, StunTest.Binding, new() { Credential = credential, Fingerprint = true }, cancellationToken: cancellationToken);
 		await Assert.That(server.RequestCount).IsEqualTo(2);
@@ -60,7 +61,7 @@ public sealed class Socks5UdpProxyTest(TestCertificate certificate)
 	[Test]
 	public async Task ReceiveBufferOnlyNeedsSpaceForStunPayloadAsync(CancellationToken cancellationToken)
 	{
-		await using UdpStunServer server = UdpStunServer.Responding(Mapped, Interference.None, new STUN.Server.StunServer());
+		await using UdpStunServer server = new(Mapped, new STUN.Server.StunServer());
 		await using Socks5Relay relay = new();
 		await using Socks5UdpProxy proxy = new(Loopback, relay.EndPoint);
 		StunMessage request = new StunMessageBuilder().Build();

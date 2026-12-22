@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using STUN.Server;
 using TUnit.Assertions.Enums;
 
@@ -9,16 +10,20 @@ public sealed class StunClientProgressTest
 
 	private static readonly IPEndPoint Mapped = IPEndPoint.Parse("203.0.113.5:40000");
 
-	private static readonly TimeSpan ShortReceiveTimeout = TimeSpan.FromMilliseconds(500);
-
 	[Test]
 	public async Task Rfc3489QueryReportsEachStepAsync(CancellationToken cancellationToken)
 	{
 		ProgressRecorder<ClassicStunResult> progress = new();
-		await using UdpStunServer server = UdpStunServer.Unresponsive(Interference.None);
-		await using StunUdpClient client = new(Loopback) { ReceiveTimeout = ShortReceiveTimeout };
+		FakeTimeProvider time = new();
+		using Socket server = UdpSockets.Bind(IPAddress.Loopback, 0);
+		ObservingUdpProxy proxy = new(new NoneUdpProxy(Loopback));
+		await using StunUdpClient client = new(proxy) { TimeProvider = time, ReceiveTimeout = TimeSpan.FromMilliseconds(500) };
 
-		ClassicStunResult result = await client.RunAsync(new Stun3489NatTypeDiscovery(server.EndPoint), progress, cancellationToken);
+		ValueTask<ClassicStunResult> query = client.RunAsync(new Stun3489NatTypeDiscovery(server.GetLocalEndPoint()), progress, cancellationToken);
+		await UdpSockets.ReceiveRequestAsync(server, cancellationToken);
+		await proxy.WaitForReceiveAsync(cancellationToken);
+		time.Advance(client.ReceiveTimeout);
+		ClassicStunResult result = await query;
 
 		await Assert.That(result.NatType).IsEqualTo(NatType.UdpBlocked);
 		await Assert.That(progress.Reports).IsEquivalentTo([new ClassicStunResult(), result], CollectionOrdering.Matching);
@@ -29,7 +34,7 @@ public sealed class StunClientProgressTest
 	{
 		ProgressRecorder<StunResult5389> progress = new();
 		StunCredential.LongTerm account = new("alice", "secret", "example.org");
-		await using UdpStunServer server = UdpStunServer.Responding(Mapped, Interference.None, new StunServer(account) { Fingerprint = true });
+		await using UdpStunServer server = new(Mapped, new StunServer(account) { Fingerprint = true });
 		await using StunUdpClient client = new(Loopback);
 
 		StunResult5389 result = await client.QueryAsync(server.EndPoint, StunTest.Mapping, new() { Credential = account, Fingerprint = true }, progress, cancellationToken);
@@ -43,9 +48,10 @@ public sealed class StunClientProgressTest
 	public async Task TcpQueryReportsFilteringNotApplicableWithTheResultAsync(CancellationToken cancellationToken)
 	{
 		ProgressRecorder<StunResult5389> progress = new();
+		using TcpClient notListening = new(Loopback);
 		await using StunTcpClient client = new(Loopback) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 result = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), progress: progress, cancellationToken: cancellationToken);
+		StunResult5389 result = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), progress: progress, cancellationToken: cancellationToken);
 
 		await Assert.That(result.BindingTestResult).IsEqualTo(BindingTestResult.Fail);
 		await Assert.That(result.FilteringBehavior).IsEqualTo(FilteringBehavior.None);

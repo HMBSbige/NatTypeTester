@@ -14,4 +14,8 @@
     <PackageReference Include="Socks5" />
     <PackageReference Include="TLS" />
   </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="STUN.Tests" />
+  </ItemGroup>
 </Project>

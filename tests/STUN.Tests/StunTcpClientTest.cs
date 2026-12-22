@@ -1,5 +1,6 @@
+using Microsoft.Extensions.Time.Testing;
 using STUN.Server;
-using System.Diagnostics;
+using System.IO.Pipelines;
 using System.Security.Authentication;
 using Tls;
 using TUnit.Core.Enums;
@@ -17,7 +18,7 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 
 	private static readonly StunResult5389 BindingFailed = new() { BindingTestResult = BindingTestResult.Fail };
 
-	private static readonly TimeSpan ShortTimeout = TimeSpan.FromMilliseconds(500);
+	private static readonly TimeSpan Deadline = TimeSpan.FromMinutes(1);
 
 	// 每轮 Query 结束后主动关闭连接，下一轮复用本地端点；中止式关闭避免 TIME_WAIT 阻止立即绑定。
 	[Test]
@@ -105,49 +106,70 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[Test]
 	public async Task BindingTestFailsAtConnectTimeoutAsync(CancellationToken cancellationToken)
 	{
-		// The listener completes the TCP handshake but never accepts the connection, so the TLS handshake gets no reply
-		using TcpListener server = new(IPAddress.Loopback, 0);
+		FakeTimeProvider time = new();
+		using TcpListener server = new(Loopback);
 		server.Start();
-		TlsTcpProxy proxy = new(new DirectTcpProxy(), "localhost");
-		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = ShortTimeout };
+		ObservingTcpProxy proxy = new(new TlsTcpProxy(new DirectTcpProxy(), "localhost"));
+		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Deadline, TimeProvider = time };
 
-		long start = Stopwatch.GetTimestamp();
-		StunResult5389 response = await client.QueryAsync((IPEndPoint)server.LocalEndpoint, StunTest.Binding, cancellationToken: cancellationToken);
-		TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
+		Task<StunResult5389> query = client.QueryAsync((IPEndPoint)server.LocalEndpoint, StunTest.Binding, cancellationToken: cancellationToken).AsTask();
+		using TcpClient peer = await server.AcceptTcpClientAsync(cancellationToken);
+		await peer.GetStream().ReadExactlyAsync(new byte[1], cancellationToken);
+		await time.AssertCanceledAtAsync(Deadline, proxy.Connecting);
 
-		await Assert.That(response).IsEqualTo(BindingFailed);
-		await Assert.That(elapsed).IsGreaterThanOrEqualTo(ShortTimeout / 2);
+		await Assert.That(await query).IsEqualTo(BindingFailed);
 	}
 
 	[Test]
 	[MatrixDataSource]
 	public async Task BindingTestReceiveTimeoutAsync([Matrix] bool sendGarbage, CancellationToken cancellationToken)
 	{
-		await using UnresponsiveTcpServer server = new(sendGarbage);
-		await using StunTcpClient client = new(Loopback) { ReceiveTimeout = ShortTimeout };
+		FakeTimeProvider time = new();
+		using TcpListener server = new(Loopback);
+		server.Start();
+		ObservingTcpProxy proxy = new(new DirectTcpProxy(), sendGarbage ? RawStunMessage.NotStun.Length : 0);
+		await using StunTcpClient client = new(Loopback, proxy) { ReceiveTimeout = Deadline, TimeProvider = time };
 
-		long start = Stopwatch.GetTimestamp();
-		StunResult5389 response = await client.QueryAsync(server.EndPoint, StunTest.Binding, cancellationToken: cancellationToken);
-		TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
+		Task<StunResult5389> query = client.QueryAsync((IPEndPoint)server.LocalEndpoint, StunTest.Binding, cancellationToken: cancellationToken).AsTask();
+		using TcpClient peer = await server.AcceptTcpClientAsync(cancellationToken);
+		NetworkStream stream = peer.GetStream();
+		await stream.ReadExactlyAsync(new byte[StunMessage.HeaderLength], cancellationToken);
+		if (sendGarbage)
+		{
+			time.Advance(Deadline / 2);
+			await stream.WriteAsync(RawStunMessage.NotStun, cancellationToken);
+		}
 
-		await Assert.That(response).IsEqualTo(BindingFailed);
-		await Assert.That(elapsed).IsGreaterThanOrEqualTo(ShortTimeout / 2);
-		await Assert.That(() => server.ClientClosed).CompletesWithin(TimeSpan.FromSeconds(5));
+		CancellationToken read = await proxy.PendingRead.WaitAsync(cancellationToken);
+		await time.AssertCanceledAtAsync(Deadline, read);
+		await Assert.That(await query).IsEqualTo(BindingFailed);
+
+		try
+		{
+			await Assert.That(await peer.Client.ReceiveAsync(new byte[1], cancellationToken)).IsEqualTo(0);
+		}
+		catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset)
+		{
+			// An abortive close sends RST instead of EOF.
+		}
 	}
 
 	[Test]
 	public async Task CancellationReleasesTheClientButDisposalIsFinalAsync(CancellationToken cancellationToken)
 	{
-		await using UnresponsiveTcpServer server = new(sendGarbage: false);
+		using TcpListener server = new(Loopback);
+		server.Start();
 		await using TcpStunServer ready = new(Mapped);
 		StunTcpClient client = new(Loopback) { ReceiveTimeout = Timeout.InfiniteTimeSpan };
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
 		await using (client)
 		{
-			Task<StunResult5389> pending = client.QueryAsync(server.EndPoint, cancellationToken: cts.Token).AsTask();
+			Task<StunResult5389> pending = client.QueryAsync((IPEndPoint)server.LocalEndpoint, cancellationToken: cts.Token).AsTask();
+			using TcpClient peer = await server.AcceptTcpClientAsync(cancellationToken);
 			try
 			{
+				await peer.GetStream().ReadExactlyAsync(new byte[StunMessage.HeaderLength], cancellationToken);
 				await Assert.ThrowsAsync<InvalidOperationException>(QueryAsync);
 			}
 			finally
@@ -171,10 +193,11 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[MatrixDataSource]
 	public async Task BindingTestFailsWhenServerRefusesConnectionAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
+		using TcpClient notListening = new(Loopback);
 		ITcpProxy? proxy = useTls ? new TlsTcpProxy(new DirectTcpProxy(), "localhost") : null;
 		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 response = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
+		StunResult5389 response = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
 
 		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
@@ -183,12 +206,13 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[MatrixDataSource]
 	public async Task BindingTestFailsWhenSocks5ProxyReportsServerRefusedAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
+		using TcpClient notListening = new(Loopback);
 		await using Socks5Relay relay = new();
 		Socks5TcpProxy socks5 = new(relay.EndPoint);
 		ITcpProxy proxy = useTls ? new TlsTcpProxy(socks5, "localhost") : socks5;
-		await using StunTcpClient client = new(Loopback, proxy);
+		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 response = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
+		StunResult5389 response = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
 
 		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
@@ -196,87 +220,95 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[Test]
 	public async Task Socks5HandshakeTimeoutDoesNotImplyStunFailureAsync(CancellationToken cancellationToken)
 	{
-		using TcpListener silentProxy = new(IPAddress.Loopback, 0);
+		FakeTimeProvider time = new();
+		using TcpListener silentProxy = new(Loopback);
 		silentProxy.Start();
 		Socks5TcpProxy socks5 = new((IPEndPoint)silentProxy.LocalEndpoint);
-		await using StunTcpClient client = new(Loopback, new TlsTcpProxy(socks5, "localhost")) { ConnectTimeout = ShortTimeout };
+		ObservingTcpProxy proxy = new(new TlsTcpProxy(socks5, "localhost"));
+		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Deadline, TimeProvider = time };
 
-		await Assert.ThrowsAsync<TimeoutException>(() => client.QueryAsync(Unreached, StunTest.Binding, cancellationToken: cancellationToken).AsTask());
+		Task<StunResult5389> query = client.QueryAsync(Unreached, StunTest.Binding, cancellationToken: cancellationToken).AsTask();
+		using TcpClient peer = await silentProxy.AcceptTcpClientAsync(cancellationToken);
+		await peer.GetStream().ReadExactlyAsync(new byte[1], cancellationToken);
+		await time.AssertCanceledAtAsync(Deadline, proxy.Connecting);
+
+		await Assert.ThrowsAsync<TimeoutException>(() => query);
 	}
 
 	[Test]
 	public async Task BindingTestThrowsWhenSocks5ProxyRefusesConnectionAsync(CancellationToken cancellationToken)
 	{
-		Socks5TcpProxy proxy = new(TcpSockets.GetClosedEndPoint());
+		using TcpClient notListening = new(Loopback);
+		Socks5TcpProxy proxy = new(notListening.Client.GetLocalEndPoint());
 		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
 		await Assert.ThrowsAsync<SocketException>(() => client.QueryAsync(Unreached, StunTest.Binding, cancellationToken: cancellationToken).AsTask());
 	}
 
-	private sealed class UnresponsiveTcpServer : IAsyncDisposable
+	private sealed class ObservingTcpProxy(ITcpProxy inner, int expectedBytes = 0) : ITcpProxy
 	{
-		private static readonly TimeSpan GarbageInterval = TimeSpan.FromMilliseconds(100);
+		private readonly TaskCompletionSource<CancellationToken> _pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-		private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-		private readonly CancellationTokenSource _stopCts = new();
+		public CancellationToken Connecting { get; private set; }
 
-		public IPEndPoint EndPoint { get; }
+		public Task<CancellationToken> PendingRead => _pending.Task;
 
-		public Task ClientClosed { get; }
-
-		public UnresponsiveTcpServer(bool sendGarbage)
+		public async ValueTask<TcpProxyConnection> ConnectAsync(IPEndPoint local, IPEndPoint remote, CancellationToken cancellationToken = default)
 		{
-			_listener.Start();
-			EndPoint = (IPEndPoint)_listener.LocalEndpoint;
-			ClientClosed = ServeAsync(sendGarbage, _stopCts.Token);
+			Connecting = cancellationToken;
+			TcpProxyConnection connection = await inner.ConnectAsync(local, remote, cancellationToken);
+			return new TcpProxyConnection(new ObservedInput(connection.Transport, expectedBytes, _pending), connection.LocalEndPoint, connection);
 		}
 
-		private async Task ServeAsync(bool sendGarbage, CancellationToken cancellationToken)
+		public void Dispose()
 		{
-			using Socket socket = await _listener.AcceptSocketAsync(cancellationToken);
-
-			try
-			{
-				if (sendGarbage)
-				{
-					while (true)
-					{
-						await socket.SendAsync(RawStunMessage.NotStun, cancellationToken);
-						await Task.Delay(GarbageInterval, cancellationToken);
-					}
-				}
-				else
-				{
-					byte[] buffer = new byte[StunMessage.HeaderLength];
-
-					while (await socket.ReceiveAsync(buffer, cancellationToken) > 0)
-					{
-						// Discard the request and never reply
-					}
-				}
-			}
-			catch (SocketException)
-			{
-				// The client reset the connection
-			}
+			inner.Dispose();
 		}
 
-		public async ValueTask DisposeAsync()
+		// A successful server write does not imply the client has processed the invalid frame.
+		private sealed class ObservedInput(IDuplexPipe pipe, int expectedBytes, TaskCompletionSource<CancellationToken> pending) : PipeReader, IDuplexPipe
 		{
-			await _stopCts.CancelAsync();
+			private long _lastBufferLength;
 
-			try
+			public PipeReader Input => this;
+			public PipeWriter Output => pipe.Output;
+
+			public override async ValueTask<ReadResult> ReadAsync(CancellationToken cancellationToken = default)
 			{
-				await ClientClosed;
+				ValueTask<ReadResult> read = pipe.Input.ReadAsync(cancellationToken);
+				if (_lastBufferLength >= expectedBytes)
+				{
+					pending.TrySetResult(cancellationToken);
+				}
+
+				ReadResult result = await read;
+				_lastBufferLength = result.Buffer.Length;
+				return result;
 			}
-			catch (OperationCanceledException)
+
+			public override bool TryRead(out ReadResult result)
 			{
-				// Stopped while the connection was still open, or before the client connected
+				return pipe.Input.TryRead(out result);
 			}
-			finally
+
+			public override void AdvanceTo(SequencePosition consumed)
 			{
-				_listener.Dispose();
-				_stopCts.Dispose();
+				pipe.Input.AdvanceTo(consumed);
+			}
+
+			public override void AdvanceTo(SequencePosition consumed, SequencePosition examined)
+			{
+				pipe.Input.AdvanceTo(consumed, examined);
+			}
+
+			public override void CancelPendingRead()
+			{
+				pipe.Input.CancelPendingRead();
+			}
+
+			public override void Complete(Exception? exception = null)
+			{
+				pipe.Input.Complete(exception);
 			}
 		}
 	}

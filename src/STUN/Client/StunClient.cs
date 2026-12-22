@@ -24,6 +24,8 @@ public abstract class StunClient : IAsyncDisposable
 	/// <summary>Gets the transport required by discoveries on this client. TLS uses <see cref="StunTransport.Tcp"/>.</summary>
 	public StunTransport Transport { get; }
 
+	internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
 	/// <summary>The response timeout per request. Defaults to three seconds.</summary>
 	/// <remarks>
 	/// Unrelated messages and retransmissions do not restart the deadline. TCP includes the request write.
@@ -110,6 +112,27 @@ public abstract class StunClient : IAsyncDisposable
 	}
 
 	private protected abstract ValueTask DisposeProxyAsync();
+
+	// CreateLinkedTokenSource cannot select the clock used by CancelAfter.
+	private protected sealed class Deadline : CancellationTokenSource
+	{
+		private readonly CancellationTokenRegistration _registration;
+
+		public Deadline(TimeProvider timeProvider, CancellationToken cancellationToken) : base(Timeout.InfiniteTimeSpan, timeProvider)
+		{
+			_registration = cancellationToken.UnsafeRegister(static state => ((Deadline)state!).Cancel(), this);
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				_registration.Dispose();
+			}
+
+			base.Dispose(disposing);
+		}
+	}
 
 	private bool TryEnter(State next)
 	{

@@ -18,14 +18,21 @@ internal static class UdpSockets
 		}
 	}
 
-	public static IPEndPoint GetLocalEndPoint(Socket socket)
+	public static async Task<(StunMessage Request, IPEndPoint Client)> ReceiveRequestAsync(Socket socket, CancellationToken cancellationToken)
 	{
-		return socket.LocalEndPoint as IPEndPoint ?? throw new InvalidOperationException(@"Socket is not bound.");
+		byte[] buffer = new byte[ushort.MaxValue];
+		SocketReceiveFromResult received = await socket.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), cancellationToken);
+		if (!StunMessage.TryParse(buffer.AsSpan(0, received.ReceivedBytes), out StunMessage? request) || request.Type is not StunMessageType.BindingRequest)
+		{
+			throw new InvalidDataException("Expected a STUN Binding request.");
+		}
+
+		return (request, (IPEndPoint)received.RemoteEndPoint);
 	}
 
 	public static IPEndPoint GetClosedEndPoint()
 	{
 		using Socket socket = Bind(IPAddress.Loopback, 0);
-		return GetLocalEndPoint(socket);
+		return socket.GetLocalEndPoint();
 	}
 }

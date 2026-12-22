@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Security.Authentication;
 using Tls;
 using TUnit.Core.Enums;
@@ -10,10 +11,6 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 	private const int MappedPort = 40000;
 
 	private static readonly IPEndPoint Local = new(IPAddress.Loopback, 0);
-
-	// On a loaded machine the cold first handshake can take over 500 ms to send its ClientHello, which the test asserts was sent;
-	// still well below the 10-second test timeout
-	private static readonly TimeSpan ShortReceiveTimeout = TimeSpan.FromSeconds(2);
 
 	// macOS only binds 127.0.0.1 by default.
 	private static readonly IPAddress OtherIp = IPAddress.Parse("127.0.0.2");
@@ -64,7 +61,7 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		await using (test2)
 		{
 			DtlsProxy proxy = CreateProxy();
-			await using StunUdpClient client = new(proxy);
+			await using StunUdpClient client = new(proxy) { TimeProvider = new FakeTimeProvider() };
 
 			StunResult5389 result = await client.QueryAsync(primary.EndPoint, StunTest.Mapping, cancellationToken: cancellationToken);
 
@@ -93,7 +90,7 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		StunCredential.LongTerm credential = new("alice", "binding-test-key", "stun.example");
 		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort), protocols: version, server: new STUN.Server.StunServer(credential) { Fingerprint = true });
 		DtlsProxy proxy = CreateProxy();
-		await using StunUdpClient client = new(proxy);
+		await using StunUdpClient client = new(proxy) { TimeProvider = new FakeTimeProvider() };
 
 		StunResult5389 first = await client.QueryAsync(server.EndPoint, StunTest.Binding, new() { Credential = credential, Fingerprint = true }, cancellationToken: cancellationToken);
 		await Assert.That(server.RequestCount).IsEqualTo(2);
@@ -112,22 +109,29 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		}
 	}
 
-	// DtlsEngineOptions.HandshakeTimeout defaults to 40 seconds, longer than the 10-second default test timeout,
-	// so this test times out unless ReceiveTimeout also bounds the handshake
 	[Test]
-	public async Task BindingTestFailsWithinReceiveTimeoutWhenServerIsSilentAsync(CancellationToken cancellationToken)
+	[MatrixDataSource]
+	public async Task SilentHandshakeDistinguishesTimeoutFromCallerCancellationAsync([Matrix] bool cancel, CancellationToken cancellationToken)
 	{
-		using Socket silentServer = UdpSockets.Bind(IPAddress.Loopback, 0);
+		FakeTimeProvider time = new();
+		using Socket server = UdpSockets.Bind(IPAddress.Loopback, 0);
+		ObservingUdpProxy proxy = new(CreateProxy());
+		await using StunUdpClient client = new(proxy) { TimeProvider = time };
+		using CancellationTokenSource caller = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-		DtlsProxy proxy = CreateProxy();
-		await using StunUdpClient client = new(proxy) { ReceiveTimeout = ShortReceiveTimeout };
+		Task<StunResult5389> query = client.QueryAsync(server.GetLocalEndPoint(), StunTest.Binding, cancellationToken: caller.Token).AsTask();
+		SocketReceiveFromResult hello = await server.ReceiveFromAsync(new byte[ushort.MaxValue], SocketFlags.None, Local, cancellationToken);
+		await Assert.That(hello.ReceivedBytes).IsGreaterThan(0);
 
-		StunResult5389 result = await client.QueryAsync(UdpSockets.GetLocalEndPoint(silentServer), StunTest.Binding, cancellationToken: cancellationToken);
-
-		using (Assert.Multiple())
+		if (cancel)
 		{
-			await Assert.That(result.BindingTestResult).IsEqualTo(BindingTestResult.Fail);
-			await Assert.That(silentServer.Available).IsGreaterThan(0);
+			await caller.CancelAsync();
+			await Assert.ThrowsAsync<OperationCanceledException>(() => query);
+		}
+		else
+		{
+			await time.AssertCanceledAtAsync(client.ReceiveTimeout, proxy.Sending);
+			await Assert.That((await query).BindingTestResult).IsEqualTo(BindingTestResult.Fail);
 		}
 	}
 
@@ -153,7 +157,7 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		await using DtlsStunServer server = new(Local, certificate.Context, Mapped(MappedPort));
 
 		DtlsProxy proxy = CreateProxy(skipCertificateValidation: false);
-		await using StunUdpClient client = new(proxy);
+		await using StunUdpClient client = new(proxy) { TimeProvider = new FakeTimeProvider() };
 
 		await Assert.ThrowsAsync<AuthenticationException>(() => client.QueryAsync(server.EndPoint, StunTest.Binding, cancellationToken: cancellationToken).AsTask());
 	}

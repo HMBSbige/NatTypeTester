@@ -129,7 +129,7 @@ internal sealed class Socks5Relay : IAsyncDisposable
 		using Socket relay = UdpSockets.Bind(IPAddress.Loopback, 0);
 		using Socket outbound = UdpSockets.Bind(IPAddress.Loopback, 0);
 
-		await request.ReplyAsync(Socks5Reply.Succeeded, new Socks5Address(UdpSockets.GetLocalEndPoint(relay)), cancellationToken);
+		await request.ReplyAsync(Socks5Reply.Succeeded, new Socks5Address(relay.GetLocalEndPoint()), cancellationToken);
 
 		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 		Task upload = ForwardToTargetsAsync(relay, outbound, client, cts.Token);
