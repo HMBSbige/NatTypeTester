@@ -193,11 +193,10 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[MatrixDataSource]
 	public async Task BindingTestFailsWhenServerRefusesConnectionAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
-		using TcpClient notListening = new(Loopback);
 		ITcpProxy? proxy = useTls ? new TlsTcpProxy(new DirectTcpProxy(), "localhost") : null;
 		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 response = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
+		StunResult5389 response = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
 
 		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
@@ -206,13 +205,12 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[MatrixDataSource]
 	public async Task BindingTestFailsWhenSocks5ProxyReportsServerRefusedAsync([Matrix] bool useTls, CancellationToken cancellationToken)
 	{
-		using TcpClient notListening = new(Loopback);
 		await using Socks5Relay relay = new();
 		Socks5TcpProxy socks5 = new(relay.EndPoint);
 		ITcpProxy proxy = useTls ? new TlsTcpProxy(socks5, "localhost") : socks5;
 		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 response = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
+		StunResult5389 response = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), StunTest.Binding, cancellationToken: cancellationToken);
 
 		await Assert.That(response).IsEqualTo(BindingFailed);
 	}
@@ -238,8 +236,7 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 	[Test]
 	public async Task BindingTestThrowsWhenSocks5ProxyRefusesConnectionAsync(CancellationToken cancellationToken)
 	{
-		using TcpClient notListening = new(Loopback);
-		Socks5TcpProxy proxy = new(notListening.Client.GetLocalEndPoint());
+		Socks5TcpProxy proxy = new(TcpSockets.GetClosedEndPoint());
 		await using StunTcpClient client = new(Loopback, proxy) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
 		await Assert.ThrowsAsync<SocketException>(() => client.QueryAsync(Unreached, StunTest.Binding, cancellationToken: cancellationToken).AsTask());

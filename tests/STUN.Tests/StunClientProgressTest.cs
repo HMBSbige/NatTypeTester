@@ -48,10 +48,9 @@ public sealed class StunClientProgressTest
 	public async Task TcpQueryReportsFilteringNotApplicableWithTheResultAsync(CancellationToken cancellationToken)
 	{
 		ProgressRecorder<StunResult5389> progress = new();
-		using TcpClient notListening = new(Loopback);
 		await using StunTcpClient client = new(Loopback) { ConnectTimeout = Timeout.InfiniteTimeSpan };
 
-		StunResult5389 result = await client.QueryAsync(notListening.Client.GetLocalEndPoint(), progress: progress, cancellationToken: cancellationToken);
+		StunResult5389 result = await client.QueryAsync(TcpSockets.GetClosedEndPoint(), progress: progress, cancellationToken: cancellationToken);
 
 		await Assert.That(result.BindingTestResult).IsEqualTo(BindingTestResult.Fail);
 		await Assert.That(result.FilteringBehavior).IsEqualTo(FilteringBehavior.None);
