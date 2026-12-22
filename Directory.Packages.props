@@ -3,14 +3,14 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Avalonia.Android" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Android" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.2" />
+    <PackageVersion Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
     <PackageVersion Include="ChsBuffer.Angle.Static" Version="2.1.27548.3" />
-    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.1.1" />
+    <PackageVersion Include="ChsBuffer.Avalonia.Native.Static" Version="12.2.2.1" />
     <PackageVersion Include="ChsBuffer.SkiaSharp.Static" Version="4.159.0.1" />
-    <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.345" />
+    <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.348" />
     <PackageVersion Include="HarfBuzzSharp" Version="15.0.0.100" />
     <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
@@ -33,11 +33,11 @@
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="ThisAssembly.AssemblyInfo" Version="2.1.6" />
-    <PackageVersion Include="TLS" Version="0.6.2" />
+    <PackageVersion Include="TLS" Version="0.7.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
-    <PackageVersion Include="TUnit" Version="1.94.1" />
-    <PackageVersion Include="TUnit.Mocks" Version="1.94.1" />
+    <PackageVersion Include="TUnit" Version="1.95.10" />
+    <PackageVersion Include="TUnit.Mocks" Version="1.95.10" />
   </ItemGroup>
 </Project>
