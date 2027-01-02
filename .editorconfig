@@ -193,9 +193,6 @@ dotnet_diagnostic.IDE0370.severity = warning
 dotnet_diagnostic.CA1849.severity = warning
 dotnet_diagnostic.CA2213.severity = warning
 
-# 禁用 API 只管自己写的代码：本地化生成器在类型初始化时读当前界面区域性作初始语言，和 NatTypeTesterLanguage 的初始值一样
-dotnet_banned_api_analyzer.exclude_generated_code = true
-
 # 枚举 switch 已列全成员，仍提示没处理其他整数值
 dotnet_diagnostic.CS8524.severity = none
 # 名称撞上其他 .NET 语言的关键字，只写 C# 时无需避开

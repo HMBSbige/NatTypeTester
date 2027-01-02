@@ -20,11 +20,6 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="DotNet.ReproducibleBuilds" PrivateAssets="all" />
-    <PackageReference Include="MinVer" PrivateAssets="all" />
-  </ItemGroup>
-
   <Target Name="CleanPreviousPublish" BeforeTargets="PrepareForPublish" Condition="'$(AndroidApplication)' != 'true' and $([MSBuild]::NormalizeDirectory('$(PublishDir)').StartsWith($([MSBuild]::NormalizeDirectory('$(ArtifactsPath)', 'publish'))))">
     <RemoveDir Directories="$(PublishDir)" />
   </Target>

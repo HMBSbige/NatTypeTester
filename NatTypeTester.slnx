@@ -4,6 +4,7 @@
     <File Path=".github/renovate.json" />
     <File Path=".github/workflows/CI.yaml" />
     <File Path=".gitignore" />
+    <File Path=".globalconfig" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
     <File Path="global.json" />

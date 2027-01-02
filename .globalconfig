@@ -1,0 +1,2 @@
+# 本地化生成器读取 CurrentUICulture 初始化语言。即使生成文件输出到仓库外，禁用 API 也只检查手写代码。
+dotnet_banned_api_analyzer.exclude_generated_code = true
