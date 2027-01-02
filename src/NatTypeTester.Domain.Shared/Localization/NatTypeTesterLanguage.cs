@@ -5,7 +5,7 @@ namespace NatTypeTester.Domain.Shared.Localization;
 [LocalizedConfiguration
 (
 	Default = "en",
-	EnsureKeysIdentical = true,
+	AreIdenticalKeysRequired = true,
 	GenerationMode = GenerationMode.Compiled,
 	NotificationMode = NotificationMode.CurrentCulturePropertyChanged
 )]
