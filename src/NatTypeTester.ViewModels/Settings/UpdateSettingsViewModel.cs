@@ -76,10 +76,10 @@ public sealed partial class UpdateSettingsViewModel : ViewModelBase
 		ShowResult(await _updateAppService.CheckForUpdateAsync(CreateUpdateCheckInput(), cancellationToken), isAutomatic: false);
 	}
 
-	[ReactiveCommand]
-	private async Task OpenHomepageAsync()
+	[ReactiveCommand(AwaitValueTask = true)]
+	private ValueTask OpenHomepageAsync()
 	{
-		await _launcher.LaunchUriAsync(new Uri(AppConsts.HomepageUrl));
+		return _launcher.LaunchUriAsync(new Uri(AppConsts.HomepageUrl));
 	}
 
 	private UpdateCheckInput CreateUpdateCheckInput()

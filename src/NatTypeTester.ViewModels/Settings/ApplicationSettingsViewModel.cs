@@ -35,13 +35,13 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 		SelectedLanguage = Languages.FirstOrDefault(language => language.CultureName == settings.Language) ?? Languages[0];
 		IsAddressHidden = settings.IsAddressHidden;
 
-		PersistSetting(_settingsAppService, this.WhenChanged(static viewModel => viewModel.SelectedLanguage).Map(static language => language?.CultureName), static (current, value) => current with { Language = value });
+		IObservable<LanguageOptionViewModel?> selectedLanguage = this.WhenChanged(static viewModel => viewModel.SelectedLanguage);
+		PersistSetting(_settingsAppService, selectedLanguage.Map(static language => language?.CultureName), static (current, value) => current with { Language = value });
 		PersistSetting(_settingsAppService, this.WhenChanged(static viewModel => viewModel.IsAddressHidden), static (current, value) => current with { IsAddressHidden = value });
 
-		this.WhenChanged(static viewModel => viewModel.SelectedLanguage)
+		selectedLanguage
 			.KeepNotNull()
-			.Map(ResolveCultures)
-			.SwitchTo()
+			.SwitchMap(ResolveCultures)
 			.Subscribe(cultures => _languageService.Apply(cultures.Ui, cultures.Format), static exception => RxState.DefaultExceptionHandler.OnNext(exception))
 			.DisposeWith(Disposables);
 	}
@@ -52,10 +52,10 @@ public sealed partial class ApplicationSettingsViewModel : ViewModelBase
 		IsAddressHidden = !IsAddressHidden;
 	}
 
-	[ReactiveCommand]
-	private async Task OpenConfigDirectoryAsync()
+	[ReactiveCommand(AwaitValueTask = true)]
+	private ValueTask OpenConfigDirectoryAsync()
 	{
-		await _launcher.OpenFolderAsync(ConfigurationConsts.ConfigDirectory);
+		return _launcher.OpenFolderAsync(ConfigurationConsts.ConfigDirectory);
 	}
 
 	private IObservable<(CultureInfo Ui, CultureInfo Format)> ResolveCultures(LanguageOptionViewModel language)

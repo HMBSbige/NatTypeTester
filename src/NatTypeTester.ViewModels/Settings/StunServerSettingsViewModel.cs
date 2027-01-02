@@ -1,3 +1,5 @@
+using ReactiveUI.Primitives.Extensions;
+
 namespace NatTypeTester.ViewModels.Settings;
 
 public sealed partial class StunServerSettingsViewModel : ViewModelBase
@@ -122,12 +124,7 @@ public sealed partial class StunServerSettingsViewModel : ViewModelBase
 		(
 			_settingsAppService,
 			this.WhenChanged(static viewModel => viewModel.StunServers)
-				.Map
-				(static servers => servers.ObserveCollectionChanges()
-					.MapWith(servers, static (currentServers, _) => currentServers)
-					.Prepend(servers)
-				)
-				.SwitchTo()
+				.SwitchMap(static servers => servers.ObserveCollectionChanges().SelectConstant(servers).Prepend(servers))
 				.Map(static IReadOnlyList<string> (servers) => [.. servers]),
 			static (current, value) => current with { StunServers = value }
 		);
