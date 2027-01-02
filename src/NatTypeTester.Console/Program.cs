@@ -56,9 +56,9 @@ rfc3489Command.SetAction
 		return RunTestAsync<IRfc3489AppService, ClassicNatResult>
 		(
 			[
-				new(NatTypeTesterLanguage.Current.NatType, static value => value.NatType, "cyan"),
-				new(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"),
-				new(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow")
+				new(NatTypeTesterLanguage.Current.NatType, static value => value.NatType.ToString(), Color.Cyan),
+				new(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint?.ToString(), Color.Green),
+				new(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint?.ToString(), Color.Yellow)
 			],
 			(service, progress) => service.TestAsync(input, progress, cancellationToken),
 			cancellationToken
@@ -84,21 +84,21 @@ rfc5780Command.SetAction
 
 		if (testType is StunTestType.Combining or StunTestType.Binding)
 		{
-			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.BindingTest, static value => value.BindingTestResult, "cyan"));
+			rows.Add(new(NatTypeTesterLanguage.Current.BindingTest, static value => value.BindingTestResult.ToString(), Color.Cyan));
 		}
 
 		if (testType is StunTestType.Combining or StunTestType.Mapping)
 		{
-			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.MappingBehavior, static value => value.MappingBehavior, "magenta"));
+			rows.Add(new(NatTypeTesterLanguage.Current.MappingBehavior, static value => value.MappingBehavior.ToString(), Color.Magenta));
 		}
 
 		if (testType is StunTestType.Filtering or StunTestType.Combining && transport.SupportsFilteringTest)
 		{
-			rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.FilteringBehavior, static value => value.FilteringBehavior, "blue"));
+			rows.Add(new(NatTypeTesterLanguage.Current.FilteringBehavior, static value => value.FilteringBehavior.ToString(), Color.Blue));
 		}
 
-		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint, "green"));
-		rows.Add(new ResultRow<NatBehaviorResult>(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint, "yellow"));
+		rows.Add(new(NatTypeTesterLanguage.Current.PublicEnd, static value => value.PublicEndPoint?.ToString(), Color.Green));
+		rows.Add(new(NatTypeTesterLanguage.Current.LocalEnd, static value => value.LocalEndPoint?.ToString(), Color.Yellow));
 
 		return RunTestAsync<IRfc5780AppService, NatBehaviorResult>(rows, (service, progress) => service.TestAsync(input, transport, testType, progress, cancellationToken), cancellationToken);
 	}
@@ -134,19 +134,20 @@ static async Task<int> RunTestAsync<TService, TResult>(IReadOnlyList<ResultRow<T
 		.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 	TService service = serviceProvider.GetRequiredService<TService>();
 
+	Style headerStyle = new(decoration: Decoration.Bold);
 	Table table = new Table()
 		.Border(TableBorder.Rounded)
-		.AddColumn($"[bold]{NatTypeTesterLanguage.Current.Property.ToString().EscapeMarkup()}[/]")
-		.AddColumn($"[bold]{NatTypeTesterLanguage.Current.Value.ToString().EscapeMarkup()}[/]");
+		.AddColumn(new TableColumn(new Text(NatTypeTesterLanguage.Current.Property, headerStyle)))
+		.AddColumn(new TableColumn(new Text(NatTypeTesterLanguage.Current.Value, headerStyle)));
 
 	foreach (ResultRow<TResult> row in rows)
 	{
-		table.AddRow(row.Property.EscapeMarkup(), string.Empty);
+		table.AddRow(new Text(row.Property), Text.Empty);
 	}
 
 	try
 	{
-		// Live redraws by moving the cursor, which fails when the output is redirected, so write the final table once instead
+		// Redirected output should contain just the final table, not every progress update.
 		if (!AnsiConsole.Profile.Out.IsTerminal)
 		{
 			Fill(await test(service, null));
@@ -161,15 +162,19 @@ static async Task<int> RunTestAsync<TService, TResult>(IReadOnlyList<ResultRow<T
 			{
 				try
 				{
-					Show(await test(service, new SynchronousProgress<TResult>(Show)));
+					Fill(await test(service, new SynchronousProgress<TResult>(ShowProgress)));
 				}
-				finally
+				catch
 				{
+					// LiveDisplay only refreshes automatically on successful completion.
 					table.Caption = null;
 					context.Refresh();
+					throw;
 				}
 
-				void Show(TResult result)
+				table.Caption = null;
+
+				void ShowProgress(TResult result)
 				{
 					Fill(result);
 					context.Refresh();
@@ -191,7 +196,7 @@ static async Task<int> RunTestAsync<TService, TResult>(IReadOnlyList<ResultRow<T
 		for (int index = 0; index < rows.Count; ++index)
 		{
 			ResultRow<TResult> row = rows[index];
-			table.UpdateCell(index, 1, $"[{row.Color}]{row.Value(result)?.ToString()?.EscapeMarkup() ?? string.Empty}[/]");
+			table.UpdateCell(index, 1, new Text(row.Value(result) ?? string.Empty, row.Style));
 		}
 	}
 }
@@ -210,7 +215,7 @@ StunTestInput BuildStunTestInput(ParseResult result)
 	};
 }
 
-internal sealed record ResultRow<TResult>(string Property, Func<TResult, object?> Value, string Color);
+internal sealed record ResultRow<TResult>(string Property, Func<TResult, string?> Value, Style Style);
 
 // Progress<T> posts each report to the thread pool when there is no synchronization context, so reports could run concurrently and out of order
 internal sealed class SynchronousProgress<T>(Action<T> report) : IProgress<T>
