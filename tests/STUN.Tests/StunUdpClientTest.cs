@@ -113,7 +113,7 @@ public sealed class StunUdpClientTest
 		await UdpSockets.ReceiveRequestAsync(server, cancellationToken);
 		await proxy.WaitForReceiveAsync(cancellationToken);
 		await cts.CancelAsync();
-		await Assert.ThrowsAsync<OperationCanceledException>(() => query.AsTask());
+		await Assert.That(query.AsTask()).Throws<OperationCanceledException>();
 	}
 
 	[Test]
@@ -127,7 +127,7 @@ public sealed class StunUdpClientTest
 		ValueTask<StunResult5389> query = client.QueryAsync(server.GetLocalEndPoint(), cancellationToken: cancellationToken);
 		CancellationToken connecting = await proxy.Connecting.Task.WaitAsync(cancellationToken);
 		await time.AssertCanceledAtAsync(client.ReceiveTimeout, connecting);
-		await Assert.ThrowsAsync<TimeoutException>(() => query.AsTask());
+		await Assert.That(query.AsTask()).Throws<TimeoutException>();
 	}
 
 	[Test]

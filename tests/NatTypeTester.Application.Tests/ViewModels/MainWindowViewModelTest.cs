@@ -8,15 +8,16 @@ namespace NatTypeTester.Application.Tests.ViewModels;
 
 public sealed class MainWindowViewModelTest
 {
+	private readonly IRfc5780AppServiceMock _modern = IRfc5780AppService.Mock();
+	private readonly IRfc3489AppServiceMock _classic = IRfc3489AppService.Mock();
+
 	[Test]
 	public async Task SwitchingModesKeepsInputsSeparateFromActualEndPointsAsync(CancellationToken cancellationToken)
 	{
 		IPEndPoint local = new(IPAddress.Loopback, 51234);
-		IRfc5780AppServiceMock modern = IRfc5780AppService.Mock();
-		modern.TestAsync(AnyArgs()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success, LocalEndPoint = local });
-		IRfc3489AppServiceMock classic = IRfc3489AppService.Mock();
-		classic.TestAsync(AnyArgs()).Returns(new ClassicNatResult { NatType = NatType.UdpBlocked, LocalEndPoint = local });
-		using ServiceProvider provider = CreateProvider(modern, classic);
+		_modern.TestAsync(AnyArgs()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success, LocalEndPoint = local });
+		_classic.TestAsync(AnyArgs()).Returns(new ClassicNatResult { NatType = NatType.UdpBlocked, LocalEndPoint = local });
+		using ServiceProvider provider = CreateProvider();
 		MainWindowViewModel main = provider.GetRequiredService<MainWindowViewModel>();
 
 		main.ActiveTest.LocalEnd = "127.0.0.1:0";
@@ -49,17 +50,17 @@ public sealed class MainWindowViewModelTest
 	public async Task CancelledTestDoesNotTurnProgressIntoACompletedResultAsync(CancellationToken cancellationToken)
 	{
 		TaskCompletionSource<NatBehaviorResult> response = new(TaskCreationOptions.RunContinuationsAsynchronously);
-		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
 		Arg<IProgress<NatBehaviorResult>?> progressArg = Any();
-		service.TestAsync(Any(), Any(), Any(), progressArg, Any()).Returns(() => response.Task);
-		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		_modern.TestAsync(Any(), Any(), Any(), progressArg, Any()).ReturnsAsync(response.Task);
+		using ServiceProvider provider = CreateProvider();
 		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
 		Task<Exception> notification = test.TestCommand.ThrownExceptions.FirstAsync(cancellationToken);
 		Task pending = test.TestCommand.Execute(StunTestType.Combining).ToTask(cancellationToken);
 
 		await Assert.That(test.IsTesting).IsTrue();
 		await Assert.That(test.CurrentTestType).IsEqualTo(StunTestType.Combining);
-		IProgress<NatBehaviorResult> progress = await Assert.That(progressArg.Values.Single()).IsNotNull();
+		IProgress<NatBehaviorResult>? captured = await Assert.That(progressArg.Values).HasSingleItem();
+		IProgress<NatBehaviorResult> progress = await Assert.That(captured).IsNotNull();
 		NatBehaviorResult binding = new() { BindingTestResult = BindingTestResult.Success };
 		Task<ResultRowState> reported = test.WhenChanged(static viewModel => viewModel.BindingRow).Skip(1).FirstAsync(cancellationToken);
 		progress.Report(binding);
@@ -68,7 +69,7 @@ public sealed class MainWindowViewModelTest
 
 		await test.CancelTestCommand.Execute().ToTask(cancellationToken);
 		response.SetResult(binding);
-		OperationCanceledException? canceled = await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+		OperationCanceledException? canceled = await Assert.That(pending).Throws<OperationCanceledException>();
 		await Assert.That(await notification).IsSameReferenceAs(canceled);
 		await Assert.That(test.IsTesting).IsFalse();
 		await Assert.That(test.HasResult).IsFalse();
@@ -78,9 +79,8 @@ public sealed class MainWindowViewModelTest
 	[Test]
 	public async Task ConnectionChangesInvalidateOnlyAffectedResultsAsync(CancellationToken cancellationToken)
 	{
-		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
-		service.TestAsync(AnyArgs()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
-		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		_modern.TestAsync(AnyArgs()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
+		using ServiceProvider provider = CreateProvider();
 		MainWindowViewModel main = provider.GetRequiredService<MainWindowViewModel>();
 		RFC5780ViewModel test = main.RFC5780;
 
@@ -107,10 +107,9 @@ public sealed class MainWindowViewModelTest
 	[Test]
 	public async Task FailedPrerequisiteBelongsToTheRequestedRowAsync(CancellationToken cancellationToken)
 	{
-		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
-		service.TestAsync(Any(), TransportType.Udp, StunTestType.Mapping, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Fail });
-		service.TestAsync(Any(), TransportType.Udp, StunTestType.Binding, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
-		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		_modern.TestAsync(Any(), TransportType.Udp, StunTestType.Mapping, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Fail });
+		_modern.TestAsync(Any(), TransportType.Udp, StunTestType.Binding, Any(), Any()).Returns(new NatBehaviorResult { BindingTestResult = BindingTestResult.Success });
+		using ServiceProvider provider = CreateProvider();
 		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
 
 		await test.TestCommand.Execute(StunTestType.Mapping).ToTask(cancellationToken);
@@ -132,10 +131,9 @@ public sealed class MainWindowViewModelTest
 			LocalEndPoint = new IPEndPoint(IPAddress.Loopback, 51001)
 		};
 		NatBehaviorResult second = new() { MappingBehavior = MappingBehavior.Fail, LocalEndPoint = new IPEndPoint(IPAddress.Loopback, 51002) };
-		IRfc5780AppServiceMock service = IRfc5780AppService.Mock();
-		service.TestAsync(Any(), TransportType.Udp, StunTestType.Combining, Any(), Any()).Returns(first);
-		service.TestAsync(Any(), TransportType.Udp, StunTestType.Mapping, Any(), Any()).Returns(second);
-		using ServiceProvider provider = CreateProvider(service, IRfc3489AppService.Mock());
+		_modern.TestAsync(Any(), TransportType.Udp, StunTestType.Combining, Any(), Any()).Returns(first);
+		_modern.TestAsync(Any(), TransportType.Udp, StunTestType.Mapping, Any(), Any()).Returns(second);
+		using ServiceProvider provider = CreateProvider();
 		RFC5780ViewModel test = provider.GetRequiredService<RFC5780ViewModel>();
 
 		await test.TestCommand.Execute(StunTestType.Combining).ToTask(cancellationToken);
@@ -157,12 +155,12 @@ public sealed class MainWindowViewModelTest
 		await Assert.That(test.LocalEndPoint).IsNull();
 	}
 
-	private static ServiceProvider CreateProvider(IRfc5780AppService modern, IRfc3489AppService classic)
+	private ServiceProvider CreateProvider()
 	{
 		return new ServiceCollection()
 			.AddViewModels()
-			.AddSingleton(modern)
-			.AddSingleton(classic)
+			.AddSingleton<IRfc5780AppService>(_modern)
+			.AddSingleton<IRfc3489AppService>(_classic)
 			.AddSingleton<ISettingsAppService>(new SettingsAppService(new FakeConfigManager()))
 			.AddSingleton<ILocalEndPointService>(ILocalEndPointService.Mock())
 			.AddSingleton<IStunServerListAppService>(IStunServerListAppService.Mock())

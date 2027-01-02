@@ -98,7 +98,7 @@ public sealed class StunAuthenticationTest
 	{
 		Stun5389NatBehaviorDiscovery client = new(Server, options: new() { Credential = Account });
 		StunMessage challenge = Challenge(Pending(client), nonce, algorithms, realm);
-		await Assert.That(() => client.Receive(challenge, Server, Local)).Throws<AuthenticationException>();
+		Assert.Throws<AuthenticationException>(() => client.Receive(challenge, Server, Local));
 		await Assert.That(client.Request).IsNull();
 	}
 
@@ -149,7 +149,7 @@ public sealed class StunAuthenticationTest
 		await Assert.That(client.Receive(Challenge(Pending(client), "b", error: 438), Server, Local)).IsTrue();
 		StunMessage retry = Pending(client);
 		await Assert.That(retry.TryGetAttribute(AttributeType.Nonce, out ReadOnlySpan<byte> nonce) && nonce.SequenceEqual("b"u8)).IsTrue();
-		await Assert.That(() => client.Receive(Challenge(retry, "c", error: 438), Server, Local)).Throws<AuthenticationException>();
+		Assert.Throws<AuthenticationException>(() => client.Receive(Challenge(retry, "c", error: 438), Server, Local));
 	}
 
 	[Test]
@@ -177,12 +177,12 @@ public sealed class StunAuthenticationTest
 		StunMessage unsigned = TestResponses.Response(Pending(client), Peer);
 		if (transport is StunTransport.Tcp)
 		{
-			await Assert.That(() => client.Receive(unsigned, Server, Local)).Throws<AuthenticationException>();
+			Assert.Throws<AuthenticationException>(() => client.Receive(unsigned, Server, Local));
 		}
 		else
 		{
 			await Assert.That(client.Receive(unsigned, Server, Local)).IsFalse();
-			await Assert.That(client.HandleTimeout).Throws<AuthenticationException>();
+			Assert.Throws<AuthenticationException>(client.HandleTimeout);
 		}
 
 		await Assert.That(client.Request).IsNull();

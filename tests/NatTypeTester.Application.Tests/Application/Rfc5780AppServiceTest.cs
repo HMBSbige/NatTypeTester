@@ -10,6 +10,8 @@ public sealed class Rfc5780AppServiceTest
 		Proxy = ProxyOptions.Direct
 	};
 
+	private readonly INatBehaviorTesterMock _tester = INatBehaviorTester.Mock();
+
 	// 只有 UDP 能测过滤行为，其他传输的综合测试只测 mapping
 	[Test]
 	[Arguments(TransportType.Dtls, StunTestType.Combining, nameof(INatBehaviorTester.MappingBehaviorTestAsync), StunConsts.DefaultTlsPort)]
@@ -19,12 +21,11 @@ public sealed class Rfc5780AppServiceTest
 	[Arguments(TransportType.Udp, StunTestType.Filtering, nameof(INatBehaviorTester.FilteringBehaviorTestAsync), StunConsts.DefaultPort)]
 	public async Task TestTypeSelectsTheTesterMethodAsync(TransportType transport, StunTestType testType, string method, ushort port, CancellationToken cancellationToken)
 	{
-		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
 		Progress<NatBehaviorResult> progress = new();
 
-		await new Rfc5780AppService(tester).TestAsync(Input, transport, testType, progress, cancellationToken);
+		await new Rfc5780AppService(_tester).TestAsync(Input, transport, testType, progress, cancellationToken);
 
-		CallRecord call = await Assert.That(tester.Invocations).HasSingleItem();
+		CallRecord call = await Assert.That(_tester.Invocations).HasSingleItem();
 		await Assert.That(call.MemberName).IsEqualTo(method);
 		StunTestRequest request = await Assert.That(call.Arguments.OfType<StunTestRequest>()).HasSingleItem();
 		await Assert.That(request.Server.Port).IsEqualTo(port);
@@ -37,16 +38,19 @@ public sealed class Rfc5780AppServiceTest
 	[Arguments(" user ", " password ", " user ", " password ")]
 	public async Task Socks5AuthenticationRequiresAUserNameAsync(string userName, string? password, string? expectedUserName, string? expectedPassword, CancellationToken cancellationToken)
 	{
-		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
 		StunTestInput input = Input with { Proxy = ProxyOptions.Create(ProxyType.Socks5, "localhost", userName, password) };
 
-		await new Rfc5780AppService(tester).TestAsync(input, TransportType.Udp, StunTestType.Binding, cancellationToken: cancellationToken);
+		await new Rfc5780AppService(_tester).TestAsync(input, TransportType.Udp, StunTestType.Binding, cancellationToken: cancellationToken);
 
-		CallRecord call = await Assert.That(tester.Invocations).HasSingleItem();
-		StunTestRequest request = await Assert.That(call.Arguments.OfType<StunTestRequest>()).HasSingleItem();
-		ProxySettings proxy = await Assert.That(request.Proxy).IsNotNull();
-		await Assert.That(proxy.Credential?.UserName).IsEqualTo(expectedUserName);
-		await Assert.That(proxy.Credential?.Password).IsEqualTo(expectedPassword);
+		_tester.BindingTestAsync(HasExpectedCredentials, TransportType.Udp, Any(), cancellationToken).WasCalled(Times.Once);
+		_tester.VerifyNoOtherCalls();
+
+		bool HasExpectedCredentials(StunTestRequest request)
+		{
+			return request.Proxy is { Credential: var credential }
+				&& credential?.UserName == expectedUserName
+				&& credential?.Password == expectedPassword;
+		}
 	}
 
 	[Test]
@@ -74,17 +78,15 @@ public sealed class Rfc5780AppServiceTest
 		return AssertRejectedAsync<InputFailure.FilteringRequiresUdp>(Input, transport, StunTestType.Filtering, cancellationToken);
 	}
 
-	private static async Task AssertRejectedAsync<TFailure>(StunTestInput input, TransportType transport, StunTestType testType, CancellationToken cancellationToken) where TFailure : InputFailure
+	private async Task AssertRejectedAsync<TFailure>(StunTestInput input, TransportType transport, StunTestType testType, CancellationToken cancellationToken) where TFailure : InputFailure
 	{
-		INatBehaviorTesterMock tester = INatBehaviorTester.Mock();
-		Rfc5780AppService service = new(tester);
-
+		Rfc5780AppService service = new(_tester);
 		UserFriendlyException? exception = await Assert.ThrowsExactlyAsync<UserFriendlyException>(() => service.TestAsync(input, transport, testType, cancellationToken: cancellationToken));
 
 		using (Assert.Multiple())
 		{
 			await Assert.That(exception?.Failure).IsTypeOf<TFailure>();
-			await Assert.That(tester.Invocations).IsEmpty();
+			await Assert.That(_tester.Invocations).IsEmpty();
 		}
 	}
 }

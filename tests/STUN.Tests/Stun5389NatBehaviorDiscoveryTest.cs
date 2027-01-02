@@ -293,9 +293,9 @@ public sealed class Stun5389NatBehaviorDiscoveryTest
 	[Test]
 	[Arguments(StunTransport.Tcp)]
 	[Arguments(StunTransport.Dtls)]
-	public async Task RejectsExplicitFilteringWithoutUdpAsync(StunTransport transport)
+	public void RejectsExplicitFilteringWithoutUdp(StunTransport transport)
 	{
-		await Assert.That(() => new Stun5389NatBehaviorDiscovery(ServerAddress, StunTest.Filtering, transport: transport)).Throws<ArgumentException>();
+		Assert.Throws<ArgumentException>(() => _ = new Stun5389NatBehaviorDiscovery(ServerAddress, StunTest.Filtering, transport: transport));
 	}
 
 	[Test]

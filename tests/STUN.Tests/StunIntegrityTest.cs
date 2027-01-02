@@ -85,9 +85,9 @@ public sealed class StunIntegrityTest
 	}
 
 	[Test]
-	[Arguments(StunIntegrity.Sha1)]
-	[Arguments(StunIntegrity.Sha256)]
-	public async Task AppendedUnprotectedAttributesRemainInvisible(StunIntegrity integrity)
+	[Arguments(StunIntegrity.Sha1, AttributeType.MessageIntegrity)]
+	[Arguments(StunIntegrity.Sha256, AttributeType.MessageIntegritySha256)]
+	public async Task AppendedUnprotectedAttributesRemainInvisible(StunIntegrity integrity, AttributeType expected)
 	{
 		byte[] signed = new StunMessageBuilder().Build(integrity, Key).Bytes.ToArray();
 		byte[] suffix = RawStunMessage.Build((AttributeType.MappedAddress, "00010D96C0000201"),
@@ -105,7 +105,7 @@ public sealed class StunIntegrityTest
 		await Assert.That(message.GetAddress(AttributeType.MappedAddress)).IsNull();
 		await Assert.That(message.ErrorCode).IsNull();
 		await Assert.That(message.ChangeRequest).IsNull();
-		await Assert.That(visible).Count().IsEqualTo(1);
+		await Assert.That(visible).HasSingleItem().Item.IsEqualTo(expected);
 	}
 
 	[Test]
@@ -120,20 +120,20 @@ public sealed class StunIntegrityTest
 	}
 
 	[Test]
-	public async Task SigningRequiresBothAnAlgorithmAndAKey()
+	public void SigningRequiresBothAnAlgorithmAndAKey()
 	{
-		await Assert.That(() => new StunMessageBuilder().Build(StunIntegrity.Sha256)).Throws<ArgumentException>();
-		await Assert.That(() => new StunMessageBuilder().Build(key: Key)).Throws<ArgumentException>();
+		Assert.Throws<ArgumentException>(() => new StunMessageBuilder().Build(StunIntegrity.Sha256));
+		Assert.Throws<ArgumentException>(() => new StunMessageBuilder().Build(key: Key));
 	}
 
 	[Test]
 	[Arguments(AttributeType.MessageIntegrity)]
 	[Arguments(AttributeType.MessageIntegritySha256)]
 	[Arguments(AttributeType.Fingerprint)]
-	public async Task BuilderReservesAuthenticationAttributeOrdering(AttributeType type)
+	public void BuilderReservesAuthenticationAttributeOrdering(AttributeType type)
 	{
 		StunMessageBuilder builder = new();
-		await Assert.That(() => builder.Add(type, [])).Throws<ArgumentException>();
+		Assert.Throws<ArgumentException>(() => builder.Add(type, []));
 	}
 
 	[Test]

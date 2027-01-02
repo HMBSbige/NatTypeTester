@@ -150,7 +150,7 @@ public sealed class StartupTest(HeadlessSession session)
 	{
 		TaskCompletionSource<bool> pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		IClipboardServiceMock clipboard = IClipboardService.Mock();
-		clipboard.TrySetTextAsync("192.0.2.1:51234").Returns(() => pending.Task);
+		clipboard.TrySetTextAsync("192.0.2.1:51234").ReturnsAsync(pending.Task);
 		clipboard.TrySetTextAsync("[2001:db8::1]:62001").Returns(false);
 
 		await InWindowAsync(async (window, model) =>

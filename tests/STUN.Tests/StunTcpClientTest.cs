@@ -175,7 +175,7 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 			finally
 			{
 				await cts.CancelAsync();
-				await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+				await Assert.That(pending).Throws<OperationCanceledException>();
 			}
 
 			await Assert.That((await QueryAsync()).PublicEndPoint).IsEqualTo(Mapped);
@@ -230,7 +230,7 @@ public sealed class StunTcpClientTest(TestCertificate certificate)
 		await peer.GetStream().ReadExactlyAsync(new byte[1], cancellationToken);
 		await time.AssertCanceledAtAsync(Deadline, proxy.Connecting);
 
-		await Assert.ThrowsAsync<TimeoutException>(() => query);
+		await Assert.That(query).Throws<TimeoutException>();
 	}
 
 	[Test]

@@ -126,7 +126,7 @@ public sealed class DtlsProxyTest(TestCertificate certificate)
 		if (cancel)
 		{
 			await caller.CancelAsync();
-			await Assert.ThrowsAsync<OperationCanceledException>(() => query);
+			await Assert.That(query).Throws<OperationCanceledException>();
 		}
 		else
 		{

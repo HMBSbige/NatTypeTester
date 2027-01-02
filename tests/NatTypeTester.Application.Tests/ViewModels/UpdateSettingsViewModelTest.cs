@@ -18,6 +18,8 @@ public sealed class UpdateSettingsViewModelTest
 			return result;
 		});
 		INotificationServiceMock notifications = INotificationService.Mock();
+		Arg<string> messages = Any();
+		notifications.Show(Any(), messages, Any());
 		FakeTimeProvider time = new();
 		SettingsAppService settings = new(new FakeConfigManager());
 		using UpdateSettingsViewModel viewModel = new(settings, new ConnectionSettingsViewModel(settings), updates, notifications, ILauncherService.Mock(), time);
@@ -32,12 +34,8 @@ public sealed class UpdateSettingsViewModelTest
 			await checks.WaitAsync(cancellationToken);
 		}
 
-		Mock.VerifyInOrder(() =>
-		{
-			notifications.Show(Any(), NewVersionMessage("4.1.0"), Any()).WasCalled(Times.Once);
-			notifications.Show(Any(), NewVersionMessage("4.2.0"), Any()).WasCalled(Times.Once);
-		});
-		notifications.VerifyNoOtherCalls();
+		string?[] expected = [NewVersionMessage("4.1.0"), NewVersionMessage("4.2.0")];
+		await Assert.That(messages.Values).IsEquivalentTo(expected, CollectionOrdering.Matching);
 	}
 
 	private static string NewVersionMessage(string version)

@@ -72,8 +72,8 @@ public sealed class StunMessageTest
 			"0111002C2112A442B7E7A701BC34D686FA87DFAE0009000B00000414556E6B6E6F776E00000300040000000680220006E6B58BE8AF9500000026000100000000");
 		await Assert.That(message.ErrorCode).IsEqualTo(420);
 		await Assert.That(message.ChangeRequest).IsEqualTo(StunChange.Ip | StunChange.Port);
-		await Assert.That(() => builder.Build()).Throws<InvalidOperationException>();
-		await Assert.That(() => builder.AddPadding(0)).Throws<InvalidOperationException>();
+		Assert.Throws<InvalidOperationException>(() => builder.Build());
+		Assert.Throws<InvalidOperationException>(() => builder.AddPadding(0));
 	}
 
 	[Test]
@@ -87,7 +87,7 @@ public sealed class StunMessageTest
 		int length = value.Length;
 		await Assert.That(found).IsTrue();
 		await Assert.That(length).IsEqualTo(4 + 127 * 4);
-		await Assert.That(() => new StunMessageBuilder().AddError(400, new string('a', 128))).Throws<ArgumentException>();
+		Assert.Throws<ArgumentException>(() => new StunMessageBuilder().AddError(400, new string('a', 128)));
 	}
 
 	[Test]
@@ -179,14 +179,14 @@ public sealed class StunMessageTest
 	{
 		StunMessageBuilder builder = new();
 		builder.AddPadding(65528);
-		await Assert.That(() => builder.Build(fingerprint: true)).Throws<ArgumentOutOfRangeException>();
+		Assert.Throws<ArgumentOutOfRangeException>(() => builder.Build(fingerprint: true));
 		StunMessage message = builder.Build();
 		await Assert.That(message.Bytes.Length).IsEqualTo(65552);
 		await Assert.That(StunMessage.TryParse(message.Bytes.Span, out _)).IsTrue();
 		StunMessageBuilder tooLarge = new();
-		await Assert.That(() => tooLarge.AddPadding(65529)).Throws<ArgumentOutOfRangeException>();
-		await Assert.That(() => tooLarge.AddPadding(int.MaxValue)).Throws<ArgumentOutOfRangeException>();
-		await Assert.That(() => tooLarge.AddPadding(-1)).Throws<ArgumentOutOfRangeException>();
+		Assert.Throws<ArgumentOutOfRangeException>(() => tooLarge.AddPadding(65529));
+		Assert.Throws<ArgumentOutOfRangeException>(() => tooLarge.AddPadding(int.MaxValue));
+		Assert.Throws<ArgumentOutOfRangeException>(() => tooLarge.AddPadding(-1));
 	}
 
 	private static ReadOnlySequence<byte> Sequence(ReadOnlyMemory<byte> first, ReadOnlyMemory<byte> second)

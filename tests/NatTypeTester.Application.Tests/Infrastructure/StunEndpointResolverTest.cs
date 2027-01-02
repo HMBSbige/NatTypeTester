@@ -29,6 +29,6 @@ public sealed class StunEndpointResolverTest
 	{
 		StunTestRequest request = new(new HostEndpoint(server, 3478), proxy is null ? null : new ProxySettings(new HostEndpoint(proxy, 1080), null), IPEndPoint.Parse(local), false);
 
-		await Assert.That(() => StunEndpointResolver.ResolveAsync(request, cancellationToken)).Throws<SocketException>();
+		await Assert.ThrowsAsync<SocketException>(() => StunEndpointResolver.ResolveAsync(request, cancellationToken));
 	}
 }
